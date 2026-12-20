@@ -3,14 +3,14 @@ RequestExecutionLevel user
 !include "MUI2.nsh"
 !include "x64.nsh"
 Name "Basalt Studio"
-OutFile "../release/Basalt-Studio-1.0.3-Setup.exe"
+OutFile "../release/Basalt-Studio-1.0.4-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Basalt Studio"
 SetCompressor /SOLID zlib
 ShowInstDetails nevershow
-VIProductVersion "1.0.3.0"
+VIProductVersion "1.0.4.0"
 VIAddVersionKey "ProductName" "Basalt Studio"
 VIAddVersionKey "FileDescription" "Basalt Studio Setup"
-VIAddVersionKey "FileVersion" "1.0.3"
+VIAddVersionKey "FileVersion" "1.0.4"
 VIAddVersionKey "LegalCopyright" "Basalt Studio contributors"
 !define MUI_ICON "..\.cache\mark.ico"
 !define MUI_UNICON "..\.cache\mark.ico"
@@ -44,7 +44,7 @@ Section
   CreateShortcut "$DESKTOP\Basalt Studio.lnk" "$INSTDIR\Basalt Studio.exe"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "Basalt Studio"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\Basalt Studio.exe"
-  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "1.0.3"
+  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "1.0.4"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UNKEY}" "NoModify" 1

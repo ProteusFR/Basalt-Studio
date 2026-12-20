@@ -671,3 +671,97 @@ test("single-model API polls reflect unloading, recovery and subsequent reload",
   assert.equal(status("loading").loadingId, "basalt");
   assert.equal(status("loaded").phase, "ready");
 });
+
+test("Refresh API leaves the current session alone when options are invalid, busy or paused", async (t) => {
+  const dir = tmp(t),
+    file = path.join(dir, "Chat.basalt");
+  fs.writeFileSync(file, model());
+  let mode = "busy";
+  const routes = [];
+  const server = http.createServer((req, res) => {
+    routes.push(req.url);
+    res.end(
+      JSON.stringify({
+        service: "basalt",
+        model: "basalt",
+        paused: mode === "paused",
+        loaded: true,
+        activity: { in_flight: mode === "busy" ? 1 : 0 },
+        models: [{ id: "basalt", status: { value: "loaded" } }],
+      }),
+    );
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const engine = new Engine(dir, dir, () => {});
+  const child = (engine.child = {});
+  engine.state = {
+    online: true,
+    phase: "ready",
+    port: server.address().port,
+    models: [{ id: "basalt", file }],
+  };
+  engine.launch = { file, prefs, additional: [] };
+  const next = { context: 16384, kv: "int8", vision: true };
+  await assert.rejects(engine.refreshApi({ ...next, kv: "bad" }), /Invalid KV/);
+  engine.request = {};
+  await assert.rejects(engine.refreshApi(next), /reply/);
+  engine.request = null;
+  await assert.rejects(engine.refreshApi(next), /active requests/);
+  mode = "paused";
+  await assert.rejects(engine.refreshApi(next), /paused API/);
+  assert.deepEqual(routes, ["/v1/status", "/v1/status"]);
+  assert.equal(engine.state.refreshing, false);
+  assert.equal(child, engine.child);
+});
+
+test(
+  "Refresh API keeps fixed or disabled authentication on the original Basalt port",
+  { skip: !basalt, timeout: 45000 },
+  async (t) => {
+    const dir = tmp(t);
+    const file = path.join(dir, "Original.basalt");
+    fs.writeFileSync(file, model());
+    const engine = new Engine(basalt, dir, () => {});
+    t.after(() => engine.stop());
+    for (const auth of ["fixed", "none"]) {
+      await engine.start(
+        file,
+        { ...prefs, port: 19297, auth },
+        ["--mock-engine"],
+        [],
+        "saved-key-for-test",
+      );
+      for (
+        let i = 0;
+        i < 100 && !engine.state.online && !engine.state.error;
+        i++
+      )
+        await wait(100);
+      assert.equal(engine.state.phase, "ready", engine.logs.join("\n"));
+      const url = engine.url;
+      const settings = { context: 16384, kv: "int8", vision: false };
+      assert.equal(await engine.refreshApi(settings), true);
+      assert.equal(engine.url, url);
+      assert.equal(engine.state.modelId, "basalt");
+      assert.deepEqual(engine.state.applied, settings);
+      assert.equal(
+        (await fetch(url + "/v1/models")).status,
+        auth === "none" ? 200 : 401,
+      );
+      assert.equal(
+        (
+          await fetch(url + "/v1/models", {
+            headers: { Authorization: "Bearer saved-key-for-test" },
+          })
+        ).status,
+        200,
+      );
+      assert.ok(!JSON.stringify(engine.state).includes("saved-key-for-test"));
+      engine.stop();
+    }
+  },
+);

@@ -15,6 +15,9 @@ from serve.router import Router
 assert sys.argv[1:3] == ["serve", "--config"]
 config = json.loads(Path(sys.argv[3]).read_text())
 server = config["server"]
+# Simulate a pack that rejects a particular context at startup.
+if any(m.get("max-context") == 1048576 for m in config["models"]):
+    sys.exit("Context exceeds this test model's limit.")
 services = []
 events = []
 for m in config["models"]:

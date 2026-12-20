@@ -330,6 +330,8 @@ async function run(name, arg) {
         arg.prefs.auth === "fixed" ? persistentKey(profile, safeStorage) : null;
       return engine.start(primary, arg.prefs, [], extras, savedKey);
     }
+    case "refreshApi":
+      return engine.refreshApi(arg);
     case "selectChat":
       return engine.selectChat(arg);
     case "unload":

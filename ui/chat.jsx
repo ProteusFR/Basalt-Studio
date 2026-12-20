@@ -131,7 +131,9 @@ export function Chat({
     follow = useRef(true);
   const e = s.engine,
     ready =
-      e.online && ["loaded", "unloaded", "asleep"].includes(e.info?.status);
+      !e.refreshing &&
+      e.online &&
+      ["loaded", "unloaded", "asleep"].includes(e.info?.status);
   const choosing = e.online && (!e.modelId || e.info?.status === "failed");
   const opts = e.info?.reasoning?.supported_efforts || [];
   useEffect(() => {

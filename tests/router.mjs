@@ -71,6 +71,19 @@ const side = (label) =>
 const url = "http://127.0.0.1:" + port + "/v1";
 const errors = [];
 page.on("pageerror", (err) => errors.push(err.message));
+const cfg = () =>
+  JSON.parse(fs.readFileSync(resolve(profile, "basalt_config.json")));
+const refresh = async () => {
+  await click("Refresh API");
+  await page
+    .getByText("API refreshed", { exact: true })
+    .waitFor({ timeout: 15000 });
+  assert.equal(cfg().server.port, port);
+  const key = await app.evaluate(({ clipboard }) => clipboard.readText());
+  const res = await fetch(url + "/models", { headers: { "x-api-key": key } });
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).data.map((r) => r.id).sort(), ["A", "B"]);
+};
 async function ask(id) {
   const key = await app.evaluate(({ clipboard }) => clipboard.readText());
   const res = await fetch(url + "/messages", {
@@ -110,6 +123,31 @@ try {
   await click("Copy API key");
   await page.getByText("API key copied", { exact: true }).waitFor();
   await page.screenshot({ path: ".cache/lazy.png" });
+  await click("Models");
+  const ctx = page.getByLabel("Context", { exact: true });
+  const kv = page.getByLabel("KV cache", { exact: true });
+  const vision = page.getByRole("checkbox", { name: "Vision", exact: true });
+  await ctx.selectOption("16384");
+  await kv.selectOption("int8");
+  await vision.check();
+  await page.getByText("Changes pending").waitFor();
+  await click("Undo changes");
+  assert.equal(await ctx.inputValue(), "8192");
+  assert.equal(await kv.inputValue(), "auto");
+  assert.equal(await vision.isChecked(), false);
+  await ctx.selectOption("16384");
+  await kv.selectOption("int8");
+  await vision.check();
+  await page.screenshot({ path: ".cache/refresh.png" });
+  await refresh();
+  assert.ok(
+    cfg().models.every((m) => m["max-context"] === 16384 && m.kv === "int8"),
+  );
+  assert.equal(cfg().models[0].vision, "dynamic");
+  assert.equal(cfg().server.lazy, true);
+  await click("Monitor");
+  await status("A", "On demand");
+  await status("B", "On demand");
   await ask("B");
   await status("B", "Loaded");
   await side("B");
@@ -147,6 +185,28 @@ try {
     .filter({ has: page.getByText("A", { exact: true }) })
     .getByText("On demand")
     .waitFor();
+  await ctx.selectOption("32768");
+  await kv.selectOption("fp16");
+  await vision.uncheck();
+  await refresh();
+  assert.equal(cfg().models[0].alias, "B");
+  assert.ok(
+    cfg().models.every(
+      (m) => m["max-context"] === 32768 && m.kv === "fp16" && !m.vision,
+    ),
+  );
+  await side("B");
+  await ctx.selectOption("1048576");
+  await click("Refresh API");
+  await page
+    .getByText(/Previous API settings restored/)
+    .waitFor({ timeout: 15000 });
+  assert.equal(cfg().models[0]["max-context"], 32768);
+  await click("Dismiss");
+  await click("Undo changes");
+  assert.equal(await ctx.inputValue(), "32768");
+  await side("B");
+  await ask("B");
   await click("New chat");
   assert.equal(await page.getByLabel("Studio chat model").inputValue(), "A");
   await page.getByLabel("Message", { exact: true }).fill("Hello");
@@ -160,7 +220,7 @@ try {
   await click("Stop API");
   assert.deepEqual(errors, []);
   console.log(
-    "Packaged app passed lazy startup, authenticated external /v1/messages, unload, A to B swap and Studio chat return.",
+    "Packaged app passed lazy and loaded refresh, session key retention, authenticated external /v1/messages, unload, A to B swap and Studio chat return.",
   );
 } catch (err) {
   console.error(

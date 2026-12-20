@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { setTimeout: wait } = require("node:timers/promises");
 const path = require("node:path");
 const net = require("node:net");
 const { spawn } = require("node:child_process");
@@ -190,8 +191,15 @@ class Engine {
   get headers() {
     return this.key ? { Authorization: "Bearer " + this.key } : {};
   }
-  async start(file, prefs, extraArgs = [], additional = [], savedKey = null) {
-    if (this.child || this.starting)
+  async start(
+    file,
+    prefs,
+    extraArgs = [],
+    additional = [],
+    savedKey = null,
+    resume = null,
+  ) {
+    if (this.child || this.starting || (this.refreshOp && !resume))
       throw new Error("Stop the current server first.");
     this.starting = true;
     const generation = (this.generation = Symbol());
@@ -200,7 +208,15 @@ class Engine {
     this.lastPollError = null;
     const auth = prefs.auth ?? "session";
     const controller = (this.planner = new AbortController());
-    this.state = { phase: "starting", file, port: prefs.port, auth };
+    const { context, kv, vision } = prefs;
+    this.state = {
+      phase: "starting",
+      file,
+      port: prefs.port,
+      auth,
+      applied: { context, kv, vision },
+      refreshing: !!resume,
+    };
     this.onChange();
     try {
       // A stopped process can still own the API port for a short time.
@@ -212,12 +228,30 @@ class Engine {
         (auth === "fixed" && !savedKey)
       )
         throw Error("Invalid API key settings.");
-      this.state.modelId = file === null ? null : cfg.models[0].alias;
+      this.state.modelId = resume
+        ? resume.chatId
+        : file === null
+          ? null
+          : cfg.models[0].alias;
       this.state.models = cfg.models.map((m) => ({
         file: m.model,
         id: m.alias,
         status: "starting",
       }));
+      if (resume) {
+        // Keep aliases, the vision target and the displayed library order stable.
+        // Basalt preloads the first config entry, which can differ from Studio chat.
+        const index = cfg.models.findIndex(
+          (m) => m.alias === resume.residentId,
+        );
+        if (index < 0) cfg.server.lazy = true;
+        else {
+          delete cfg.server.lazy;
+          if (index > 0) cfg.models.unshift(cfg.models.splice(index, 1)[0]);
+        }
+        this.state.file =
+          this.state.models.find((m) => m.id === resume.chatId)?.file ?? null;
+      }
       this.onChange();
       if (prefs.context === "auto") {
         for (const model of cfg.models) {
@@ -240,9 +274,10 @@ class Engine {
           ? null
           : auth === "fixed"
             ? savedKey
-            : randomBytes(24).toString("hex");
+            : (resume?.key ?? randomBytes(24).toString("hex"));
       fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
       if (this.key) fs.writeFileSync(keyPath, this.key, { mode: 0o600 });
+      this.launch = { file, prefs, extraArgs, additional };
       const child = (this.child = spawn(
         bin(this.root),
         [
@@ -328,7 +363,129 @@ class Engine {
       if (this.polling === token) this.polling = null;
     }
   }
+  async refreshApi({ context, kv, vision }) {
+    if (this.refreshOp || !this.child || !this.state.online || this.starting)
+      throw Error("Wait for the API to be ready.");
+    if (this.request) throw Error("Wait for the current reply to finish.");
+    const launch = this.launch;
+    const prefs = { ...launch.prefs, context, kv, vision };
+    if (typeof vision !== "boolean") throw Error("Invalid Vision setting.");
+    // Refuse bad options and missing files before changing the running server.
+    const cfg = config(launch.file, prefs, launch.additional);
+    for (const m of cfg.models) inspect(m.model);
+    const op = (this.refreshOp = new AbortController());
+    const check = () => op.signal.throwIfAborted();
+    const control = async (route, body) => {
+      const response = await fetch(this.url + route, {
+        method: body ? "POST" : "GET",
+        headers: { ...this.headers, "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined,
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.any([
+          op.signal,
+          AbortSignal.timeout(body ? 120000 : 6000),
+        ]),
+      });
+      const result = await response.json();
+      check();
+      if (!response.ok)
+        throw Error(
+          result.error?.message ||
+            "Basalt refused " + route + " (" + response.status + ").",
+        );
+      return result;
+    };
+    this.set({ refreshing: true });
+    try {
+      const latest = serverStatus(
+        this.state.models,
+        await control("/v1/status"),
+      );
+      check();
+      if (latest.busy || !["ready", "standby"].includes(latest.phase))
+        throw Error(
+          "Wait for active requests and model changes to finish, then refresh again.",
+        );
+      if (latest.paused)
+        throw Error("Resume the paused API before refreshing.");
+      const resume = {
+        residentId: latest.residentId,
+        chatId: this.state.modelId,
+        key: this.key,
+      };
+      // Atomically stop accepting new requests while allowing already admitted
+      // work to finish. A request can arrive between /v1/status and /pause.
+      try {
+        for (;;) {
+          const result = await control("/pause", { unload: true });
+          check();
+          if (result.status !== "paused")
+            throw Error("Unable to pause the API.");
+          if (result.unload !== "busy") break;
+          this.set({ waiting: true });
+          await wait(500, undefined, { signal: op.signal });
+        }
+      } catch (error) {
+        check();
+        await control("/wake", {}).catch(() => {});
+        throw error;
+      }
+      this.closeProcess();
+      const restart = async (options) => {
+        check();
+        await this.start(
+          launch.file,
+          options,
+          launch.extraArgs,
+          launch.additional,
+          resume.key,
+          resume,
+        );
+        const until = Date.now() + 90000;
+        while (
+          !this.state.online ||
+          this.state.phase === "starting" ||
+          this.state.models?.every((m) => m.status === "failed")
+        ) {
+          check();
+          if (!this.child) throw Error(this.state.error || "Basalt exited.");
+          if (Date.now() > until)
+            throw Error(
+              "Basalt is still starting. Check Monitor for progress.",
+            );
+          await wait(150, undefined, { signal: op.signal });
+        }
+      };
+      try {
+        await restart(prefs);
+      } catch (error) {
+        check();
+        if (this.child) throw error;
+        // A rejected startup config should not leave a working API offline.
+        await restart(launch.prefs);
+        throw Error("Previous API settings restored. " + error.message);
+      }
+      check();
+      const failed = this.state.models.filter((m) => m.status === "failed");
+      if (failed.length)
+        throw Error(
+          "API restarted. Check Monitor for models that failed to start: " +
+            failed.map((m) => m.id).join(", "),
+        );
+      return true;
+    } catch (error) {
+      if (op.signal.aborted) return false;
+      throw error;
+    } finally {
+      if (this.refreshOp === op) {
+        this.refreshOp = null;
+        this.set({ refreshing: false, waiting: false });
+      }
+    }
+  }
   selectChat(id) {
+    if (this.refreshOp) throw Error("Wait for the API refresh to finish.");
     if (this.request) throw Error("Wait for the current reply to finish.");
     const model = this.state.models?.find((m) => m.id === id);
     if (
@@ -341,6 +498,7 @@ class Engine {
     return true;
   }
   async unload(id) {
+    if (this.refreshOp) throw Error("Wait for the API refresh to finish.");
     const generation = this.generation;
     const model = this.state.models?.find((m) => m.id === id);
     if (!this.state.online || model?.status !== "loaded")
@@ -376,6 +534,14 @@ class Engine {
     this.key = null;
   }
   stop() {
+    this.refreshOp?.abort();
+    this.refreshOp = null;
+    this.launch = null;
+    this.closeProcess();
+    this.state = { phase: "idle" };
+    this.onChange();
+  }
+  closeProcess() {
     this.planner?.abort();
     this.generation = null;
     this.polling = null;
@@ -394,11 +560,10 @@ class Engine {
       });
     terminate(child);
     this.clearKey();
-    this.state = { phase: "idle" };
-    this.onChange();
   }
   async chat({ messages, maxTokens, temperature, effort }, emit) {
     if (
+      this.refreshOp ||
       !this.state.online ||
       !this.state.modelId ||
       this.request ||

@@ -299,7 +299,7 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
           </label>
         </section>
         <div className="row small about">
-          Basalt Studio 1.0.3 · Independent desktop app using{" "}
+          Basalt Studio 1.0.4 · Independent desktop app using{" "}
           <button className="link" onClick={() => run("docs", "basalt")}>
             Basalt
           </button>{" "}
@@ -433,7 +433,7 @@ export function Monitor({ s, run, samples, notice, prefs, go, streaming }) {
                     {m.status === "loaded" && (
                       <Btn
                         size="sm"
-                        disabled={!!unloading || streaming}
+                        disabled={!!unloading || streaming || e.refreshing}
                         title="Free memory and keep the API running"
                         onClick={async () => {
                           setUnloading(m.id);

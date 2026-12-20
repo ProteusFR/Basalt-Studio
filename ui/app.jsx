@@ -358,7 +358,7 @@ function App() {
                 aria-label="Studio chat model"
                 className="modelpick"
                 value={e.modelId || ""}
-                disabled={streaming}
+                disabled={streaming || e.refreshing}
                 onChange={(ev) => run("selectChat", ev.target.value)}
               >
                 {!e.modelId && (

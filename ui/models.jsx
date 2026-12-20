@@ -11,6 +11,7 @@ import {
   Hardware,
   StartApi,
   ModelStatus,
+  modelName,
   Checks,
 } from "./common";
 export function Setup({ s, go, run, prefs }) {
@@ -140,6 +141,7 @@ export function Models({
   setPrefs,
   downloads,
   streaming,
+  notice,
 }) {
   const tab = downloads ? "Discover" : "Library";
   const [query, search] = useState(""),
@@ -191,6 +193,26 @@ export function Models({
       if (result.length === 1) choose(result[0]);
     }
   }
+  const { applied, refreshing } = s.engine;
+  const { context, kv, vision } = prefs;
+  const dirty =
+    active &&
+    applied &&
+    (applied.context !== context ||
+      applied.kv !== kv ||
+      applied.vision !== vision);
+  const apiBusy = streaming || s.engine.busy;
+  const canRefresh =
+    active &&
+    !refreshing &&
+    !apiBusy &&
+    !s.engine.paused &&
+    s.engine.online &&
+    ["ready", "standby"].includes(s.engine.phase);
+  async function refreshApi() {
+    if (await run("refreshApi", { context, kv, vision }))
+      notice("API refreshed");
+  }
   const apiFiles = s.library.items.filter((m) =>
     prefs.apiModels.includes(m.file),
   );
@@ -208,6 +230,7 @@ export function Models({
             disabled={
               streaming ||
               !s.engine.online ||
+              refreshing ||
               ["starting", "failed", "unloading"].includes(row.status)
             }
             onClick={async () => {
@@ -355,7 +378,7 @@ export function Models({
             <label>
               Context{" "}
               <select
-                disabled={active}
+                disabled={!!refreshing}
                 title="Auto checks GPU memory for each model and uses 8K if the planner is unavailable."
                 aria-label="Context"
                 value={prefs.context}
@@ -377,7 +400,8 @@ export function Models({
             <label>
               KV cache{" "}
               <select
-                disabled={active}
+                disabled={!!refreshing}
+                aria-label="KV cache"
                 value={prefs.kv}
                 onChange={(e) => setPrefs({ kv: e.target.value })}
               >
@@ -398,12 +422,26 @@ export function Models({
             <label>
               <input
                 type="checkbox"
-                disabled={active}
+                disabled={!!refreshing}
                 checked={prefs.vision}
                 onChange={(e) => setPrefs({ vision: e.target.checked })}
               />{" "}
               Vision
             </label>
+            <Btn
+              size="sm"
+              icon="refresh"
+              variant={dirty ? "primary" : "secondary"}
+              title={
+                active
+                  ? "Apply these settings by restarting the local API on the same port"
+                  : "Start the API or load a model first"
+              }
+              disabled={!canRefresh}
+              onClick={refreshApi}
+            >
+              {refreshing ? "Refreshing…" : "Refresh API"}
+            </Btn>
             <div className="grow" />
             <button className="link row" onClick={() => go("Settings")}>
               <Icon name="sliders" size={15} /> GPU {prefs.gpu}
@@ -454,10 +492,37 @@ export function Models({
           <div className="apiHint row">
             <Icon name="engine" size={18} />
             <div className="grow">
-              <strong>Local API</strong>
-              <div className="small">
-                Stop the API to change the model list. Use Monitor to view IDs
-                or unload a model.
+              <strong>
+                {refreshing
+                  ? "Refreshing API…"
+                  : dirty
+                    ? "Changes pending"
+                    : "Local API"}
+              </strong>
+              <div className="small" role="status">
+                {refreshing
+                  ? s.engine.waiting
+                    ? "Waiting for active requests to finish…"
+                    : "Restarting Basalt with the same API key and port…"
+                  : apiBusy
+                    ? "Wait for active requests to finish before refreshing."
+                    : s.engine.paused
+                      ? "Resume the paused API before refreshing."
+                      : dirty
+                        ? "Refresh API to apply these settings. The server will restart briefly."
+                        : "Refresh API restarts Basalt on the same port with the same key."}
+                {vision &&
+                  s.engine.models?.length > 1 &&
+                  !refreshing &&
+                  " Vision applies to " + modelName(s.engine.models[0]) + "."}
+                {dirty && !refreshing && (
+                  <>
+                    {" "}
+                    <button className="link" onClick={() => setPrefs(applied)}>
+                      Undo changes
+                    </button>
+                  </>
+                )}
               </div>
             </div>
             <Btn size="sm" onClick={() => go("Monitor")}>

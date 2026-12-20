@@ -53,6 +53,12 @@ function serverStatus(configured, snapshot) {
   return {
     models,
     online: true,
+    busy: !!(
+      snapshot.activity?.in_flight ||
+      snapshot.swap ||
+      snapshot.models.some((m) => m.running || m.queued)
+    ),
+    paused: !!(snapshot.paused || snapshot.external_sleep),
     residentId: current?.id ?? null,
     loadingId: loading?.id ?? null,
     percent: loading ? snapshot.load?.percent : null,

@@ -1,5 +1,11 @@
 # Verification notes
 
+## Release 1.0.4
+
+The packaged Electron router test changed context, KV cache and Vision from the Models page while the API was live. It checked the undo action and applied settings in the generated config. The idle API stayed unloaded. With B loaded by an external request and A selected for Studio chat, refresh reloaded B and retained A for chat. The previous session key authenticated requests on the original port after each restart. A simulated startup refusal verified recovery to the previous settings.
+
+Tests against the Linux Basalt scripted engine also verified refresh with a reusable key and with authentication disabled. The offline checks verified that invalid input, busy requests and a paused API block refresh before the server is stopped. The optional Windows dependency archive test was skipped. Windows setup, physical GPU memory use and vision inference were not exercised in this environment.
+
 ## Release 1.0.3
 
 The packaged Electron app on Linux started the API with both test models listed on demand. An external request with an Anthropic version header and API key called POST /v1/messages and loaded B. The test unloaded B from Monitor and requested A through the same endpoint. It also started with A preloaded, requested B externally, verified the B status in Monitor, the library and the sidebar, then sent a Studio chat message to A and verified the complete reply. Picking a different chat model did not trigger an immediate load.
