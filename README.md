@@ -4,7 +4,7 @@
 
 **Basalt Studio** is a Windows desktop app for running large language models on your own PC. You can install the engine, download a model and start chatting without using the command line.
 
-**[Download the Windows installer](https://github.com/ProteusFR/Basalt-Studio/releases/download/v1.0.5/Basalt-Studio-1.0.5-Setup.exe)** · [Portable ZIP and checksums](https://github.com/ProteusFR/Basalt-Studio/releases/tag/v1.0.5) · [Installation guide](#install) · [Changelog](CHANGELOG.md)
+**[Download for Windows · Installer, portable ZIP and checksums](https://github.com/ProteusFR/Basalt-Studio/releases/latest)** · [Installation guide](#install) · [Changelog](CHANGELOG.md)
 
 ## Before you download
 
@@ -40,7 +40,7 @@ This independent project is unaffiliated with the Basalt and Strata teams.
 
 ## Install
 
-1. Run **Basalt-Studio-1.0.5-Setup.exe**. It installs for your account and creates Start menu and desktop shortcuts. Alternatively, extract the entire app ZIP and run **Basalt Studio.exe** inside the extracted folder. Keep the adjacent files together. Both builds are unsigned. Windows may show an unknown-publisher warning.
+1. Download the file ending in **-Setup.exe** from the latest release and run it. It installs for your account and creates Start menu and desktop shortcuts. Alternatively, extract the entire app ZIP and run **Basalt Studio.exe** inside the extracted folder. Keep the adjacent files together. Both builds are unsigned. Windows may show an unknown-publisher warning.
 2. Open Studio and choose **Install engine**. Allow about 600 MB of downloads and 2 GiB free for setup. Studio installs Basalt, CUDA 13 cuBLAS and uv locally, then uv sets up Python 3.13 and Basalt’s locked packages. No separate developer tools, CUDA toolkit or Python installation is needed. The NVIDIA graphics driver must already be installed. The app shows Basalt’s diagnostics after setup.
 3. Choose **Models → Import .basalt** or use **Models → Discover**. Check the model card and hardware requirements before choosing Download. The smallest listed pack uses about 13.4 GiB on disk. A pack’s file size does not tell you how much memory it needs. With a split pack, put every part in the same folder and import part 01. Strata packs and raw GGUF files require separate conversion to a Basalt pack.
 4. In **Library**, start with Auto context, automatic KV cache and Vision off. For chat, click **Load** and wait for Model loaded. For API use, check the packs and choose **Start API**. Press Enter to send a message or Shift+Enter for a line break. Use New chat or Ctrl+N for another conversation. Search with Ctrl+F.

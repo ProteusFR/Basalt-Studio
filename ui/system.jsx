@@ -299,7 +299,7 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
           </label>
         </section>
         <div className="row small about">
-          Basalt Studio 1.0.5 · Independent desktop app using{" "}
+          Basalt Studio 1.0.6 · Independent desktop app using{" "}
           <button className="link" onClick={() => run("docs", "basalt")}>
             Basalt
           </button>{" "}

@@ -1,4 +1,4 @@
-Basalt Studio 1.0.5
+Basalt Studio 1.0.6
 
 This independent application adapts the app shell, navigation, controls,
 icons, onboarding illustration and monitoring charts from Niko1221/Strata

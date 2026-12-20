@@ -1,5 +1,13 @@
 # Basalt Studio changelog
 
+## 1.0.6
+
+- Windows packages include the Basalt Studio MIT license alongside the original third-party notices.
+- The bundled guide links to the current repository, setup instructions and troubleshooting resources.
+- The project now includes a screenshot gallery, a Claude Code guide, security guidance and automated Windows packaging.
+
+The inference engine remains Basalt 0.10.0. No changes to model formats, settings or API behavior.
+
 ## 1.0.5
 
 ### Adjustable RAM guard
