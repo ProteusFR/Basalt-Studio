@@ -8,6 +8,8 @@
 
 ## Before you download
 
+Tested so far on RTX 5090; reports from other compatible GPUs are welcome.
+
 | Requirement | What you need |
 | --- | --- |
 | Windows | Windows 10 version 1903 or later, or Windows 11, x64 |
