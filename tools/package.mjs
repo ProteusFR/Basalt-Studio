@@ -71,8 +71,8 @@ Resource.IconGroupEntry.replaceIconsForResource(
   Data.IconFile.from(ico).icons.map((item) => item.data),
 );
 const v = Resource.VersionInfo.fromEntries(res.entries)[0];
-v.setFileVersion(1, 0, 1, 0, 1033);
-v.setProductVersion(1, 0, 1, 0, 1033);
+v.setFileVersion(1, 0, 2, 0, 1033);
+v.setProductVersion(1, 0, 2, 0, 1033);
 v.setStringValues(
   { lang: 1033, codepage: 1200 },
   {
@@ -116,7 +116,7 @@ const compiler = path.join(
 );
 if (process.platform !== "win32") fs.chmodSync(compiler, 0o755);
 run(compiler, ["build/setup.nsi"], { env: { ...process.env, NSISDIR: nsis } });
-const name = "Basalt-Studio-1.0.1-Setup.exe";
+const name = "Basalt-Studio-1.0.2-Setup.exe";
 fs.writeFileSync(
   "release/SHA256SUMS.txt",
   hash("release/" + name) + "  " + name + "\n",

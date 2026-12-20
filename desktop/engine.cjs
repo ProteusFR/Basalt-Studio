@@ -5,6 +5,8 @@ const { spawn } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const { bin, childOptions, terminate } = require("./runtime.cjs");
 
+const { apiDefaults, aliases, autoContext } = require("./api.cjs");
+
 function inspect(file) {
   function header(name) {
     const fd = fs.openSync(name, "r");
@@ -63,7 +65,7 @@ function validInt(value, low, high, key) {
     throw new Error("Invalid " + key + ". Enter " + low + " to " + high + ".");
   return value;
 }
-function config(file, prefs) {
+function config(file, prefs, additional = []) {
   const { gpu, context, kv, port, vision } = prefs;
   if (
     !/^\d{1,2}(,\d{1,2})*$/.test(gpu) ||
@@ -71,10 +73,11 @@ function config(file, prefs) {
   )
     throw new Error("Enter GPU numbers such as 0 or 0,1.");
   const model = {
-    model: file,
-    alias: "basalt",
     gpu,
-    "max-context": validInt(context, 1024, 1048576, "context length"),
+    ...(context === "auto"
+      ? {}
+      : { "max-context": validInt(context, 1024, 1048576, "context length") }),
+    ...apiDefaults(prefs.apiDefaults),
     "fit-max-tokens": true,
   };
   if (
@@ -84,10 +87,14 @@ function config(file, prefs) {
   )
     throw new Error("Invalid KV cache type.");
   if (kv !== "auto") model.kv = kv;
-  if (vision) model.vision = "dynamic";
+  if (gpu.includes(",")) model["gpu-mode"] = "peer";
+  const files = [...new Set([file, ...additional])];
+  const ids = aliases(files);
+  const models = files.map((f, i) => ({ ...model, model: f, alias: ids[i] }));
+  if (vision) models[0].vision = "dynamic";
   return {
     version: 2,
-    models: [model],
+    models,
     server: { host: "127.0.0.1", port: validInt(port, 1024, 65535, "port") },
   };
 }
@@ -175,28 +182,68 @@ class Engine {
   get headers() {
     return this.key ? { Authorization: "Bearer " + this.key } : {};
   }
-  async start(file, prefs, extraArgs = []) {
+  async start(file, prefs, extraArgs = [], additional = [], savedKey = null) {
     if (this.child || this.starting)
       throw new Error("Stop the current server first.");
     this.starting = true;
     const generation = (this.generation = Symbol());
     this.logs = [];
     this.seen = false;
+    this.wasReady = false;
     this.lastPollError = null;
-    this.state = { phase: "starting", file, port: prefs.port };
+    const auth = prefs.auth ?? "session";
+    const controller = (this.planner = new AbortController());
+    this.state = { phase: "starting", file, port: prefs.port, auth };
     this.onChange();
     try {
-      const cfg = config(file, prefs);
+      // A stopped process can still own the API port for a short time.
+      if (this.closing) await this.closing;
+      controller.signal.throwIfAborted();
+      const cfg = config(file, prefs, additional);
+      if (
+        !["session", "fixed", "none"].includes(auth) ||
+        (auth === "fixed" && !savedKey)
+      )
+        throw Error("Invalid API key settings.");
+      this.state.modelId = cfg.models[0].alias;
+      this.state.models = cfg.models.map((m) => ({
+        file: m.model,
+        id: m.alias,
+        status: "starting",
+      }));
+      if (prefs.context === "auto") {
+        for (const model of cfg.models) {
+          controller.signal.throwIfAborted();
+          model["max-context"] = await autoContext(
+            this.root,
+            model,
+            controller.signal,
+            (line) => this.log(line),
+          );
+        }
+      }
       await available(prefs.port);
       if (this.generation !== generation) return;
       const cfgPath = path.join(this.profile, "basalt_config.json");
       const keyPath = path.join(this.profile, "session.key");
-      this.key = randomBytes(24).toString("hex");
+      this.clearKey();
+      this.key =
+        auth === "none"
+          ? null
+          : auth === "fixed"
+            ? savedKey
+            : randomBytes(24).toString("hex");
       fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
-      fs.writeFileSync(keyPath, this.key, { mode: 0o600 });
+      if (this.key) fs.writeFileSync(keyPath, this.key, { mode: 0o600 });
       const child = (this.child = spawn(
         bin(this.root),
-        ["serve", "--config", cfgPath, "--api-key-file", keyPath, ...extraArgs],
+        [
+          "serve",
+          "--config",
+          cfgPath,
+          ...(this.key ? ["--api-key-file", keyPath] : []),
+          ...extraArgs,
+        ],
         { ...childOptions(this.root), stdio: ["ignore", "pipe", "pipe"] },
       ));
       child.stdout.on("data", (s) => this.log(s));
@@ -205,6 +252,7 @@ class Engine {
       child.once("close", (code) => {
         if (this.child !== child) return;
         this.child = null;
+        this.clearKey();
         this.cancel();
         clearInterval(this.timer);
         this.set({
@@ -219,6 +267,8 @@ class Engine {
       });
       this.timer = setInterval(() => this.poll(generation), 1100);
     } catch (e) {
+      if (this.generation !== generation) return false;
+      this.clearKey();
       this.set({ phase: "error", error: e.message });
       throw e;
     } finally {
@@ -236,25 +286,55 @@ class Engine {
       }).then((r) => r.json());
       if (id !== this.generation || !this.child) return;
       if (health.service !== "basalt") throw new Error("Unexpected service.");
-      if (health.loaded && !this.state.info) {
+      const multi = this.state.models.length > 1;
+      if (multi || (health.loaded && !this.state.info)) {
         const res = await fetch(this.url + "/v1/models", {
           headers: this.headers,
           signal: AbortSignal.timeout(6000),
           redirect: "error",
         });
         if (!res.ok) throw new Error("API verification failed.");
-        const info = (await res.json()).data.find((m) => m.id === "basalt");
-        if (!info) throw new Error("Model not available yet.");
+        const rows = (await res.json()).data;
         if (id !== this.generation || !this.child) return;
+        this.removeKeyFile();
+        const info = rows.find((m) => m.id === this.state.modelId);
+        if (!info) throw new Error("Model not available yet.");
+        this.state.models = this.state.models.map((m) => {
+          const row = rows.find((r) => r.id === m.id);
+          return {
+            ...m,
+            status: row?.status?.value || "starting",
+            error: row?.status?.message,
+            context: row?.context_length,
+            reasoning: row?.reasoning,
+          };
+        });
         this.state.info = info;
+        if (info.status?.value === "failed") {
+          this.set({
+            phase: "loading",
+            error:
+              "Chat model failed to load. Check the engine log or stop and choose another model.",
+          });
+          return;
+        }
       }
+      const main = this.state.info;
+      const isReady = multi
+        ? main?.status?.value === "loaded" ||
+          (main?.status?.value === "unloaded" &&
+            (health.loaded || this.wasReady))
+        : health.loaded;
+      if (isReady) this.wasReady = true;
       this.seen = true;
       this.lastPollError = null;
       this.set({
-        phase: health.loaded ? "ready" : "loading",
+        phase: isReady ? "ready" : "loading",
         percent: health.load?.percent ?? health.percent,
-        images: health.images,
-        context: health.max_context,
+        images: multi
+          ? main?.architecture?.input_modalities?.includes("image")
+          : health.images,
+        context: main?.context_length ?? health.max_context,
       });
     } catch (e) {
       if (id === this.generation && this.child) {
@@ -271,19 +351,34 @@ class Engine {
   cancel() {
     this.request?.abort();
   }
+  removeKeyFile() {
+    try {
+      fs.unlinkSync(path.join(this.profile, "session.key"));
+    } catch {}
+  }
+  clearKey() {
+    this.removeKeyFile();
+    this.key = null;
+  }
   stop() {
+    this.planner?.abort();
     this.generation = null;
     this.seen = false;
     this.cancel();
     clearInterval(this.timer);
     const child = this.child;
     this.child = null;
+    if (child)
+      this.closing = new Promise((resolve) => {
+        const timer = setTimeout(resolve, 5000);
+        timer.unref();
+        child.once("close", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
     terminate(child);
-    if (this.key)
-      try {
-        fs.unlinkSync(path.join(this.profile, "session.key"));
-      } catch {}
-    this.key = null;
+    this.clearKey();
     this.state = { phase: "idle" };
     this.onChange();
   }
@@ -291,7 +386,7 @@ class Engine {
     if (this.state.phase !== "ready" || this.request)
       throw new Error("Wait for a model to be ready.");
     const body = {
-      model: "basalt",
+      model: this.state.modelId ?? "basalt",
       messages,
       stream: true,
       stream_options: { include_usage: true },

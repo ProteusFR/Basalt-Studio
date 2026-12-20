@@ -180,6 +180,10 @@ export function Models({ s, packs, run, go, prefs, setPrefs, downloads }) {
       if (result.length === 1) choose(result[0]);
     }
   }
+  const apiFiles = s.library.items.filter((m) =>
+    prefs.apiModels.includes(m.file),
+  );
+  const served = (file) => s.engine.models?.some((m) => m.file === file);
   const actions = (model) =>
     model.file === s.engine.file && active ? (
       <Btn icon="stop" size="sm" onClick={() => run("stop")}>
@@ -321,9 +325,17 @@ export function Models({ s, packs, run, go, prefs, setPrefs, downloads }) {
               Context{" "}
               <select
                 disabled={active}
+                title="Auto checks GPU memory for each model and uses 8K if the planner is unavailable."
+                aria-label="Context"
                 value={prefs.context}
-                onChange={(e) => setPrefs({ context: +e.target.value })}
+                onChange={(e) =>
+                  setPrefs({
+                    context:
+                      e.target.value === "auto" ? "auto" : +e.target.value,
+                  })
+                }
               >
+                <option value="auto">Auto</option>
                 {[2, 4, 8, 16, 32, 64, 128, 256, 512, 1024].map((n) => (
                   <option key={n} value={n * 1024}>
                     {n}K
@@ -367,10 +379,36 @@ export function Models({ s, packs, run, go, prefs, setPrefs, downloads }) {
             </button>
           </div>
         ) : null}
+        {tab === "Library" && !active && s.library.items.length > 0 && (
+          <div className="apiHint row">
+            <Icon name="layers" size={18} />
+            <div className="grow">
+              <strong>API models</strong>
+              <div className="small">
+                Check API on additional models, then click Load on your chat
+                model. Basalt lists them at /v1/models and switches on demand.
+              </div>
+            </div>
+            <Btn
+              size="sm"
+              onClick={() =>
+                setPrefs({
+                  apiModels:
+                    apiFiles.length === s.library.items.length
+                      ? []
+                      : s.library.items.map((m) => m.file),
+                })
+              }
+            >
+              {apiFiles.length === s.library.items.length
+                ? "Clear all"
+                : "Select all"}
+            </Btn>
+          </div>
+        )}
         {active && (
           <p className="small row">
-            Stop the current model before loading another. Downloads can run
-            during chat.
+            Stop the server to change API models. See live model IDs in Monitor.
             <Btn size="sm" onClick={() => run("stop")}>
               Stop model
             </Btn>
@@ -405,11 +443,31 @@ export function Models({ s, packs, run, go, prefs, setPrefs, downloads }) {
                   </div>
                 </div>
                 <b>{gib(m.bytes)}</b>
+                <label className="apiCheck">
+                  <input
+                    type="checkbox"
+                    aria-label={"Include " + m.name + " in API"}
+                    checked={
+                      active
+                        ? !!served(m.file)
+                        : prefs.apiModels.includes(m.file)
+                    }
+                    disabled={active}
+                    onChange={(ev) =>
+                      setPrefs({
+                        apiModels: ev.target.checked
+                          ? [...prefs.apiModels, m.file]
+                          : prefs.apiModels.filter((f) => f !== m.file),
+                      })
+                    }
+                  />
+                  API
+                </label>
                 {actions(m)}
                 <IconBtn
                   name="trash"
                   title="Remove from library"
-                  disabled={active && m.file === s.engine.file}
+                  disabled={active && served(m.file)}
                   onClick={() => forget(m)}
                 />
               </div>

@@ -39,6 +39,9 @@ try {
             return {
               data: { state: structuredClone(state), packs, history: [] },
             };
+          case "copy":
+            window.copied = arg;
+            return { data: true };
           case "setup":
             state.device.gpus = [
               {
@@ -77,6 +80,23 @@ try {
           case "start":
             state.engine = {
               phase: "ready",
+              modelId: "Qwen4-35B-A3B-NVFP4",
+              auth: arg.prefs.auth,
+              models: [
+                {
+                  id: "Qwen4-35B-A3B-NVFP4",
+                  file: arg.file,
+                  status: "loaded",
+                  context: 8192,
+                  reasoning: { default_effort: "low" },
+                },
+                {
+                  id: "Gemma-4-12B-it-F8",
+                  file: "Gemma.basalt",
+                  status: "unloaded",
+                  context: 16384,
+                },
+              ],
               file: arg.file,
               context: 8192,
               port: 8080,
@@ -157,6 +177,15 @@ try {
   await click("Show catalog");
   assert.equal(await page.locator(".pack").count(), 26);
   await click("Import .basalt");
+  await click("Settings");
+  await page.getByLabel("API key", { exact: true }).selectOption("none");
+  await page.getByLabel("Thinking level").selectOption("low");
+  await page.getByLabel("API Thinking budget").fill("1024");
+  await page
+    .getByRole("heading", { name: "API defaults" })
+    .evaluate((el) => el.scrollIntoView());
+  await shot("defaults");
+  await click("Models");
   await click("Load");
   await page
     .getByLabel("Message", { exact: true })
@@ -173,7 +202,13 @@ try {
   await click("Explain this function");
   await page.getByText("Test reply", { exact: true }).waitFor();
   await page.getByText("32.6 tok/s").waitFor();
+  await page.getByLabel("Copy message").last().click();
+  assert.match(await page.evaluate(() => window.copied), /Test reply/);
   await click("Monitor");
+  await page.getByText("On demand").waitFor();
+  assert.equal(await button("Copy API key").count(), 0);
+  await click("Copy model ID Gemma-4-12B-it-F8");
+  assert.equal(await page.evaluate(() => window.copied), "Gemma-4-12B-it-F8");
   await click("Switch theme");
   await shot("monitor");
   await click("Stop model");

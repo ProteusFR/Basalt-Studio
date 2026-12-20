@@ -20,7 +20,12 @@ const asar = resolve(home, "app.asar");
 await createPackage("dist", asar);
 const app = await _electron.launch({
   executablePath: process.env.ELECTRON,
-  args: ["--disable-gpu", "--ozone-platform=headless", asar],
+  args: [
+    "--password-store=basic",
+    "--disable-gpu",
+    "--ozone-platform=headless",
+    asar,
+  ],
   env: { ...process.env, HOME: home, LOCALAPPDATA: home },
   timeout: 15000,
 });
@@ -133,6 +138,72 @@ try {
     fs.readFileSync(resolve(initial, "Downloaded.basalt")),
     model,
   );
+  await page.getByLabel("Include Downloaded in API").check();
+  await page.getByLabel("Context", { exact: true }).selectOption("auto");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByLabel("API key", { exact: true }).selectOption("none");
+  await page.getByText(/Any local user/).waitFor();
+  await page.getByLabel("API key", { exact: true }).selectOption("fixed");
+  // This isolated headless Linux test has no system keyring. Windows uses DPAPI.
+  await app.evaluate(({ safeStorage }) => {
+    if (process.platform === "linux")
+      safeStorage.setUsePlainTextEncryption(true);
+  });
+  const copyFixed = async () => {
+    await app.evaluate(({ clipboard }) => clipboard.clear());
+    await page.getByRole("button", { name: "Copy saved key" }).click();
+    await page.getByText("API key copied", { exact: true }).waitFor();
+    const key = await app.evaluate(({ clipboard }) => clipboard.readText());
+    assert.match(key, /^[0-9a-f]{64}$/);
+    return key;
+  };
+  const initialKey = await copyFixed();
+  assert.ok(
+    !fs
+      .readFileSync(resolve(home, "Basalt Studio", "api-key.bin"))
+      .includes(initialKey),
+  );
+  assert.equal(await copyFixed(), initialKey);
+  await page.getByRole("button", { name: "Replace key" }).click();
+  await page.getByRole("button", { name: "Generate new key" }).click();
+  await page.getByText("New key saved", { exact: true }).waitFor();
+  assert.notEqual(await copyFixed(), initialKey);
+  await page.getByLabel("Thinking level").selectOption("high");
+  await page.getByLabel("API Top P").fill("0.85");
+  await page.evaluate(async () => {
+    await window.studio.run("save", {
+      id: crypto.randomUUID(),
+      title: "Clipboard check",
+      time: Date.now(),
+      messages: [
+        { role: "user", text: "Can I copy?" },
+        { role: "assistant", model: "model", text: "**Ready** 🏔️\nLine 2." },
+      ],
+    });
+  });
+  await page.reload();
+  await page.getByText("Clipboard check", { exact: true }).click();
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("prefs")),
+  );
+  assert.equal(saved.auth, "fixed");
+  assert.equal(saved.context, "auto");
+  assert.deepEqual(saved.apiModels, [resolve(initial, "Downloaded.basalt")]);
+  assert.deepEqual(saved.apiDefaults, {
+    "reasoning-effort": "high",
+    "top-p": 0.85,
+  });
+  for (const [index, text] of [
+    "Can I copy?",
+    "**Ready** 🏔️\nLine 2.",
+  ].entries()) {
+    await page.getByLabel("Copy message").nth(index).click();
+    await page.getByText("Message copied", { exact: true }).waitFor();
+    assert.equal(
+      await app.evaluate(({ clipboard }) => clipboard.readText()),
+      text,
+    );
+  }
   const result = await page.evaluate(async () => {
     const chat = {
       id: crypto.randomUUID(),

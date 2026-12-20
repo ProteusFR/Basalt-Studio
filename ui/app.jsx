@@ -24,7 +24,10 @@ import { Settings, Monitor } from "./system";
 
 const empty = () => ({ id: crypto.randomUUID(), title: "", messages: [] });
 const defaults = {
-  context: 8192,
+  context: "auto",
+  auth: "session",
+  apiModels: [],
+  apiDefaults: {},
   kv: "auto",
   port: 8080,
   gpu: "0",

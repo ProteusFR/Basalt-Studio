@@ -188,7 +188,11 @@ test(
     ]);
     assert.equal(diagnostics.ok, true, JSON.stringify(diagnostics));
     await engine.start(file, prefs, ["--mock-engine"]);
-    for (let i = 0; i < 100 && engine.state.phase === "starting"; i++)
+    for (
+      let i = 0;
+      i < 100 && engine.state.phase !== "ready" && !engine.state.error;
+      i++
+    )
       await wait(100);
     assert.equal(engine.state.phase, "ready", engine.logs.join("\n"));
     const response = await fetch(engine.url + "/v1/models");
@@ -375,5 +379,195 @@ test(
     });
     await wait(600);
     assert.equal(statusHits, 1);
+  },
+);
+
+test("Auto context picks the selected KV format, honors start limits and handles a missing plan", () => {
+  const { contextFor } = require("../desktop/api.cjs");
+  const plan = (starts, fits) => ({
+    kv: "fp8",
+    largest_context: { fp16: { starts: 0, fits: 0 }, fp8: { starts, fits } },
+  });
+  assert.equal(contextFor(plan(256000, 98000)), 65536);
+  assert.equal(contextFor(plan(65536, 0)), 32768);
+  assert.equal(contextFor(plan(7000, 0)), 4096);
+  assert.equal(contextFor(undefined), null);
+  assert.throws(() => contextFor(plan(0, 0)), /could not fit/);
+});
+test("API settings validate supported fields, preserve zeroes and avoid duplicate model IDs", () => {
+  const files = ["D:\\Models\\Chat A.basalt", "E:\\Chat A.basalt"];
+  const apiDefaults = {
+    "reasoning-effort": "none",
+    "reasoning-budget-tokens": 0,
+    "answer-room": 256,
+    temperature: 0,
+    "top-k": 0,
+    "top-p": 0.95,
+    "min-p": 0.1,
+    seed: 0,
+  };
+  const cfg = config(files[0], { ...prefs, apiDefaults, vision: true }, files);
+  assert.deepEqual(
+    cfg.models.map((m) => m.alias),
+    ["Chat-A", "Chat-A-2"],
+  );
+  assert.equal(cfg.models[0].vision, "dynamic");
+  assert.equal(cfg.models[1].vision, undefined);
+  for (const entry of cfg.models)
+    for (const [key, value] of Object.entries(apiDefaults))
+      assert.equal(entry[key], value);
+  for (const invalid of [
+    { "top-p": 0 },
+    { "top-k": 0.5 },
+    { "reasoning-effort": "invalid" },
+    { "reasoning-budget-tokens": -1 },
+  ]) {
+    assert.throws(() => config(files[0], { ...prefs, apiDefaults: invalid }));
+  }
+});
+test("saved key is protected at rest, reused and replaceable", (t) => {
+  const { persistentKey } = require("../desktop/api.cjs");
+  const dir = tmp(t);
+  const storage = {
+    isEncryptionAvailable: () => true,
+    encryptString: (text) =>
+      Buffer.from("protected-" + Buffer.from(text).toString("base64")),
+    decryptString: (data) =>
+      Buffer.from(data.toString().slice(10), "base64").toString(),
+  };
+  const key = persistentKey(dir, storage);
+  assert.ok(!fs.readFileSync(path.join(dir, "api-key.bin")).includes(key));
+  assert.equal(persistentKey(dir, storage), key);
+  assert.notEqual(persistentKey(dir, storage, true), key);
+  assert.throws(
+    () => persistentKey(dir, { isEncryptionAvailable: () => false }),
+    /unavailable/,
+  );
+});
+test(
+  "Basalt lists and routes both model IDs under reusable and keyless authentication",
+  { skip: !basalt, timeout: 45000 },
+  async (t) => {
+    const dir = tmp(t);
+    const engine = new Engine(basalt, dir, () => {});
+    t.after(() => engine.stop());
+    const apiDefaults = {
+      "reasoning-effort": "none",
+      "reasoning-budget-tokens": 1200,
+      "answer-room": 300,
+      temperature: 0.65,
+      "top-p": 0.85,
+      "min-p": 0.02,
+      "top-k": 30,
+      "repetition-penalty": 1.02,
+      seed: 42,
+    };
+    for (const auth of ["fixed", "fixed", "none"]) {
+      await engine.start(
+        path.join(dir, "Chat.basalt"),
+        { ...prefs, port: 19295, auth, apiDefaults },
+        ["--mock-engine"],
+        [path.join(dir, "Extra.basalt")],
+        "stable-test-key",
+      );
+      for (
+        let i = 0;
+        i < 125 && engine.state.phase !== "ready" && !engine.state.error;
+        i++
+      )
+        await wait(100);
+      assert.equal(engine.state.phase, "ready", engine.logs.join("\n"));
+      assert.equal(fs.existsSync(path.join(dir, "session.key")), false);
+      assert.ok(!JSON.stringify(engine.state).includes("stable-test-key"));
+      assert.ok(
+        !fs
+          .readFileSync(path.join(dir, "basalt_config.json"), "utf8")
+          .includes("stable-test-key"),
+      );
+      const url = engine.url + "/v1";
+      assert.equal(
+        (await fetch(url + "/models")).status,
+        auth === "none" ? 200 : 401,
+      );
+      const headers =
+        auth === "fixed" ? { Authorization: "Bearer stable-test-key" } : {};
+      const listed = await (await fetch(url + "/models", { headers })).json();
+      assert.deepEqual(listed.data.map((m) => m.id).sort(), ["Chat", "Extra"]);
+      assert.equal(listed.data[0].reasoning.default_effort, "none");
+      const result = await fetch(url + "/chat/completions", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "Extra",
+          reasoning_effort: "low",
+          messages: [{ role: "user", content: "Hello" }],
+        }),
+      });
+      assert.equal((await result.json()).model, "Extra");
+      let out = "";
+      await engine.chat(
+        { messages: [{ role: "user", content: "Hello again" }], maxTokens: 80 },
+        (delta) => (out += delta.text),
+      );
+      assert.ok(out);
+      engine.stop();
+    }
+  },
+);
+
+test(
+  "Auto runs the GPU planner with the model, KV, GPU and vision settings",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const dir = tmp(t);
+    const { autoContext } = require("../desktop/api.cjs");
+    const file = path.join(dir, "Chat pack.basalt");
+    fs.mkdirSync(path.join(dir, "bin"));
+    fs.writeFileSync(
+      bin(dir),
+      `#!/usr/bin/env node
+const args=process.argv.slice(2);
+require("node:fs").writeFileSync("args.json",JSON.stringify(args));
+console.log(JSON.stringify({memory:{kv:"fp8",largest_context:{fp8:{starts:60000,fits:18000}}}}));
+`,
+      { mode: 0o700 },
+    );
+    const cfg = config(file, {
+      ...prefs,
+      context: "auto",
+      gpu: "1",
+      kv: "fp8",
+      vision: true,
+    });
+    assert.equal(
+      await autoContext(
+        dir,
+        cfg.models[0],
+        new AbortController().signal,
+        () => {},
+      ),
+      16384,
+    );
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "args.json"))), [
+      "--model",
+      file,
+      "--serve",
+      "--gpu",
+      "1",
+      "--gpu-plan",
+      "--kv",
+      "fp8",
+      "--vision",
+    ]);
+    fs.unlinkSync(bin(dir));
+    assert.equal(
+      await autoContext(
+        dir,
+        cfg.models[0],
+        new AbortController().signal,
+        () => {},
+      ),
+      8192,
+    );
   },
 );

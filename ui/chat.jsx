@@ -12,7 +12,7 @@ const components = {
     </span>
   ),
 };
-function Message({ m, notice, retry }) {
+function Message({ m, notice, retry, run }) {
   const user = m.role === "user";
   return (
     <article className={user ? "user" : "assistant"}>
@@ -51,8 +51,7 @@ function Message({ m, notice, retry }) {
             size={16}
             title="Copy message"
             onClick={async () => {
-              await navigator.clipboard.writeText(m.text);
-              notice("Copied");
+              if (await run("copy", m.text)) notice("Message copied");
             }}
           />
         )}
@@ -291,6 +290,7 @@ export function Chat({
             {chat.messages.map((m, i) => (
               <Message
                 m={m}
+                run={run}
                 key={i}
                 notice={notice}
                 retry={
@@ -372,7 +372,9 @@ export function Chat({
                 value={effort}
                 onChange={(ev) => setEffort(ev.target.value)}
               >
-                <option value="">Reasoning · Auto</option>
+                <option value="">
+                  Reasoning · {e.info?.reasoning?.default_effort || "Auto"}
+                </option>
                 {opts.map((o) => (
                   <option key={o}>{o}</option>
                 ))}

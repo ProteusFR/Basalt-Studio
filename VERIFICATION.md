@@ -1,5 +1,13 @@
 # Verification notes
 
+## Release 1.0.2
+
+The upstream Linux Basalt scripted engine accepted the new API defaults and returned both configured IDs at /v1/models. Integration tests made a request for the second model with an explicit reasoning override and a Studio request for the first. They restarted the server with the same test key, verified that missing credentials returned HTTP 401, then verified unauthenticated access in local no-key mode. The test also checks that the key is absent from the model config and renderer state.
+
+Packaged Electron tests on Linux clicked both message copy icons and read the native clipboard, including Markdown, line breaks and emoji. They covered saving model selections, reasoning settings and Auto context, copying a reusable key and replacing it. The isolated test profile used Electron’s Linux test storage fallback since the headless system lacks a desktop keyring. Windows uses Electron safeStorage with the user's Windows credentials. No test fallback is enabled by Studio.
+
+Additional tests exercised GPU planner invocation with a simulated plan, context sizing, missing-plan fallback, model ID collisions, optional values and invalid settings. Chromium UI tests exercised Monitor, model IDs and the API controls. The optional offline Windows dependency archive test was skipped. Native Windows setup, Windows credential storage, real GPU memory sizing and switching real model weights still need testing on supported hardware.
+
 ## Release 1.0.1
 
 Chromium tests exercised the catalog, link lookup, live and final throughput display, and chat history. Packaged Linux Electron tests checked startup scans, switching between folders with a search active, nested files, refreshing after a rename, and the download flow from a model link to a verified file in the library. Small synthetic packs and controlled HTTP responses were used for that transfer. Tests also covered imports from 1.0.0, partial files, missing folders, split packs and the live status endpoint.

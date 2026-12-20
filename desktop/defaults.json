@@ -1,0 +1,59 @@
+[
+  [
+    "reasoning-budget-tokens",
+    "Thinking budget",
+    0,
+    1048576,
+    1,
+    "Maximum thinking tokens. Set 0 for no cap."
+  ],
+  [
+    "answer-room",
+    "Answer reserve",
+    0,
+    1048576,
+    1,
+    "Tokens kept for the final answer."
+  ],
+  ["temperature", "Temperature", 0, 2, 0.05, "Set 0 for greedy decoding."],
+  [
+    "top-p",
+    "Top P",
+    0.000001,
+    1,
+    0.01,
+    "Keep the most likely tokens up to this probability."
+  ],
+  [
+    "top-k",
+    "Top K",
+    0,
+    2147483647,
+    1,
+    "Limit the number of candidate tokens. Set 0 for no limit."
+  ],
+  [
+    "min-p",
+    "Min P",
+    0,
+    1,
+    0.01,
+    "Minimum probability relative to the most likely token."
+  ],
+  [
+    "repetition-penalty",
+    "Repetition penalty",
+    0.000001,
+    100,
+    0.05,
+    "Values above 1 discourage repetition."
+  ],
+  [
+    "seed",
+    "Seed",
+    0,
+    2147483647,
+    1,
+    "Use a fixed sampling seed where supported."
+  ]
+]

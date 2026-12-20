@@ -6,11 +6,13 @@ const {
   Menu,
   shell,
   clipboard,
+  safeStorage,
   session,
 } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
+const { persistentKey } = require("./api.cjs");
 const { inspect, Engine } = require("./engine.cjs");
 const { download, space } = require("./download.cjs");
 const {
@@ -294,7 +296,10 @@ async function run(name, arg) {
       );
     }
     case "forget":
-      if (engine.state.file === arg && engine.child)
+      if (
+        engine.state.models?.some((m) => m.file === arg) &&
+        (engine.child || engine.starting)
+      )
         throw new Error("Stop the model before removing it.");
       if (!library.items.some((m) => m.file === arg)) return;
       locations.imports = locations.imports.filter((f) => key(f) !== key(arg));
@@ -308,8 +313,14 @@ async function run(name, arg) {
       if (!ready) throw new Error("Set up the Basalt engine first.");
       const model = library.items.find((m) => m.file === arg.file);
       if (!model) throw new Error("Import a Basalt model first.");
-      inspect(model.file);
-      return engine.start(model.file, arg.prefs);
+      const selected = new Set(arg.prefs.apiModels || []);
+      const extras = library.items
+        .filter((m) => m.file !== model.file && selected.has(m.file))
+        .map((m) => m.file);
+      for (const file of [model.file, ...extras]) inspect(file);
+      const savedKey =
+        arg.prefs.auth === "fixed" ? persistentKey(profile, safeStorage) : null;
+      return engine.start(model.file, arg.prefs, [], extras, savedKey);
     }
     case "stop":
       engine.stop();
@@ -320,8 +331,22 @@ async function run(name, arg) {
       engine.cancel();
       return;
     case "copyKey":
-      if (engine.key) clipboard.writeText(engine.key);
-      return;
+      if (!engine.key) throw Error("No API key is active.");
+      clipboard.writeText(engine.key);
+      return true;
+    case "copyFixed":
+      clipboard.writeText(persistentKey(profile, safeStorage));
+      return true;
+    case "replaceKey":
+      if (engine.child || engine.starting)
+        throw Error("Stop the server to replace the key.");
+      persistentKey(profile, safeStorage, true);
+      return true;
+    case "copy":
+      if (typeof arg !== "string" || !arg.length)
+        throw Error("Nothing to copy.");
+      clipboard.writeText(arg);
+      return true;
     case "modelsFolder":
       return shell.openPath(library.dir);
     case "dataFolder":
@@ -358,6 +383,7 @@ async function boot() {
   if (!fs.existsSync(settings)) fs.mkdirSync(library.dir, { recursive: true });
   ready = installed(root);
   engine = new Engine(root, profile, update);
+  engine.removeKeyFile();
   Menu.setApplicationMenu(null);
   session.defaultSession.setPermissionRequestHandler(
     (_contents, _permission, callback) => callback(false),

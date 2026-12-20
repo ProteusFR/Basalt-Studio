@@ -1,6 +1,10 @@
+import { useState } from "react";
+import fields from "../desktop/defaults.json";
 import { ReferenceSpark } from "./strata/chart";
 import {
   Btn,
+  Dialog,
+  IconBtn,
   Icon,
   Status,
   gib,
@@ -9,7 +13,12 @@ import {
   Checks,
   activeModel,
 } from "./common";
-export function Settings({ s, run, prefs, setPrefs }) {
+export function Settings({ s, run, prefs, setPrefs, notice }) {
+  const [replace, confirm] = useState(false);
+  const api = prefs.apiDefaults;
+  const setField = (key, value) =>
+    setPrefs({ apiDefaults: { ...api, [key]: value } });
+
   const disabled = !!s.job || running(s.engine);
   return (
     <div className="page">
@@ -71,8 +80,7 @@ export function Settings({ s, run, prefs, setPrefs }) {
             <div>
               <strong>API port</strong>
               <p>
-                Listens on 127.0.0.1. Find the API key in Monitor after loading
-                a model.
+                Local connections only at 127.0.0.1. Copy the URL in Monitor.
               </p>
             </div>
             <input
@@ -86,6 +94,141 @@ export function Settings({ s, run, prefs, setPrefs }) {
               onChange={(e) => setPrefs({ port: Number(e.target.value) })}
             />
           </div>
+          <div className="formrow authRow">
+            <div>
+              <strong>API key</strong>
+              <p>
+                {prefs.auth === "session"
+                  ? "A fresh key for each launch. Copy it in Monitor."
+                  : prefs.auth === "fixed"
+                    ? "Studio reuses a key protected by your Windows account."
+                    : "Requests from this PC can connect without a key."}
+              </p>
+            </div>
+            <select
+              aria-label="API key"
+              disabled={disabled}
+              value={prefs.auth}
+              onChange={(ev) => setPrefs({ auth: ev.target.value })}
+            >
+              <option value="session">New each launch</option>
+              <option value="fixed">Reuse same key</option>
+              <option value="none">No key required</option>
+            </select>
+          </div>
+          {prefs.auth === "none" && (
+            <div className="warning">
+              Any local user or application can run requests and use model
+              controls. Only use this on a trusted PC.
+            </div>
+          )}
+          {prefs.auth === "fixed" && (
+            <div className="row keyActions">
+              <Btn
+                size="sm"
+                icon="copy"
+                onClick={async () => {
+                  if (await run("copyFixed")) notice("API key copied");
+                }}
+              >
+                Copy saved key
+              </Btn>
+              <Btn size="sm" disabled={disabled} onClick={() => confirm(true)}>
+                Replace key
+              </Btn>
+            </div>
+          )}
+          {replace && (
+            <Dialog title="Replace API key?" close={() => confirm(false)}>
+              <p>
+                Update your API clients with the new key before reconnecting.
+                The previous key will stop working.
+              </p>
+              <div className="row actions">
+                <Btn onClick={() => confirm(false)}>Cancel</Btn>
+                <div className="grow" />
+                <Btn
+                  variant="danger"
+                  onClick={async () => {
+                    if (await run("replaceKey")) notice("New key saved");
+                    confirm(false);
+                  }}
+                >
+                  Generate new key
+                </Btn>
+              </div>
+            </Dialog>
+          )}
+        </section>
+        <section className="st-card">
+          <div className="row">
+            <h2 className="grow">API defaults</h2>
+            <Btn
+              size="sm"
+              disabled={disabled}
+              onClick={() => setPrefs({ apiDefaults: {} })}
+            >
+              Reset defaults
+            </Btn>
+          </div>
+          <p>
+            Applies to all served models, including Studio chat. Explicit
+            request values take priority.{" "}
+            {disabled
+              ? "Stop the server and finish any downloads to make changes."
+              : "Blank fields use Basalt’s defaults."}
+          </p>
+          <div className="formrow">
+            <div>
+              <strong>Thinking level</strong>
+              <p>Models map levels to their supported reasoning efforts.</p>
+            </div>
+            <select
+              aria-label="Thinking level"
+              value={api["reasoning-effort"] || "auto"}
+              disabled={disabled}
+              onChange={(ev) => setField("reasoning-effort", ev.target.value)}
+            >
+              {Object.entries({
+                auto: "Auto",
+                none: "Off",
+                low: "Low",
+                medium: "Medium",
+                high: "High",
+                xhigh: "Extra high",
+                max: "Max",
+              }).map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {fields.map(([key, label, min, max, step, help]) => (
+            <div className="formrow" key={key}>
+              <div>
+                <strong>{label}</strong>
+                <p>{help}</p>
+              </div>
+              <input
+                aria-label={"API " + label}
+                className="st-input"
+                placeholder="Auto"
+                disabled={disabled}
+                type="number"
+                step={step === 1 ? 1 : "any"}
+                min={min}
+                max={max}
+                value={api[key] ?? ""}
+                onChange={(ev) =>
+                  setField(
+                    key,
+                    ev.target.value === "" ? null : Number(ev.target.value),
+                  )
+                }
+              />
+            </div>
+          ))}
         </section>
         <section className="st-card">
           <h2>Chat</h2>
@@ -123,7 +266,7 @@ export function Settings({ s, run, prefs, setPrefs }) {
           <div className="formrow">
             <div>
               <strong>Temperature</strong>
-              <p>Leave blank to use the model default.</p>
+              <p>Overrides API temperature in Studio chat only.</p>
             </div>
             <input
               aria-label="Temperature"
@@ -153,7 +296,7 @@ export function Settings({ s, run, prefs, setPrefs }) {
           </label>
         </section>
         <div className="row small about">
-          Basalt Studio 1.0.1 · Independent desktop app using{" "}
+          Basalt Studio 1.0.2 · Independent desktop app using{" "}
           <button className="link" onClick={() => run("docs", "basalt")}>
             Basalt
           </button>{" "}
@@ -215,11 +358,15 @@ export function Monitor({ s, run, samples, notice }) {
             <Icon name="models" />
             <h2 className="crop">{activeModel(s)?.name || "Local server"}</h2>
           </div>
-          {e.phase === "ready" ? (
+          {e.phase === "ready" || (running(e) && e.info) ? (
             <>
               <p>
-                OpenAI-compatible endpoint · Model ID <code>basalt</code> ·{" "}
-                {e.context?.toLocaleString()} tokens
+                OpenAI-compatible endpoint ·{" "}
+                {e.auth === "none"
+                  ? "No API key required"
+                  : e.auth === "fixed"
+                    ? "Saved API key"
+                    : "Session API key"}
               </p>
               <div className="row wrap">
                 <code>http://127.0.0.1:{e.port}/v1</code>
@@ -228,24 +375,57 @@ export function Monitor({ s, run, samples, notice }) {
                   size="sm"
                   icon="copy"
                   onClick={async () => {
-                    await navigator.clipboard.writeText(
-                      "http://127.0.0.1:" + e.port + "/v1",
-                    );
-                    notice("Endpoint copied");
+                    if (await run("copy", "http://127.0.0.1:" + e.port + "/v1"))
+                      notice("Endpoint copied");
                   }}
                 >
                   Copy URL
                 </Btn>
-                <Btn
-                  size="sm"
-                  icon="shield"
-                  onClick={async () => {
-                    await run("copyKey");
-                    notice("Session key copied");
-                  }}
-                >
-                  Copy API key
-                </Btn>
+                {e.auth !== "none" && (
+                  <Btn
+                    size="sm"
+                    icon="shield"
+                    onClick={async () => {
+                      if (await run("copyKey")) notice("API key copied");
+                    }}
+                  >
+                    Copy API key
+                  </Btn>
+                )}
+              </div>
+              <div className="apiList">
+                <div className="row">
+                  <strong className="grow">API model IDs</strong>
+                  <code>GET /v1/models</code>
+                </div>
+                {(
+                  e.models || [
+                    { id: "basalt", status: "loaded", context: e.context },
+                  ]
+                ).map((m) => (
+                  <div className="row apiEntry" key={m.id}>
+                    <div className="grow">
+                      <code>{m.id}</code>
+                      <div className="small">
+                        {m.id === e.modelId ? "Studio chat · " : ""}
+                        {m.context?.toLocaleString()} tokens
+                        {m.reasoning?.default_effort &&
+                          " · Thinking " + m.reasoning.default_effort}
+                        {m.error && " · " + m.error}
+                      </div>
+                    </div>
+                    <span className="small">
+                      {m.status === "unloaded" ? "On demand" : m.status}
+                    </span>
+                    <IconBtn
+                      name="copy"
+                      title={"Copy model ID " + m.id}
+                      onClick={async () => {
+                        if (await run("copy", m.id)) notice("Model ID copied");
+                      }}
+                    />
+                  </div>
+                ))}
               </div>
             </>
           ) : (
@@ -306,8 +486,7 @@ export function Monitor({ s, run, samples, notice }) {
             size="sm"
             disabled={!s.logs.length}
             onClick={async () => {
-              await navigator.clipboard.writeText(s.logs.join("\n"));
-              notice("Log copied");
+              if (await run("copy", s.logs.join("\n"))) notice("Log copied");
             }}
           >
             Copy log

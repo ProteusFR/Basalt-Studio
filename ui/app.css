@@ -909,3 +909,46 @@ article {
 .meta {
   flex-wrap: wrap;
 }
+.apiHint {
+  font-size: 13px;
+  padding: 12px 14px;
+  background: var(--st-accent-tint);
+  border-radius: 12px;
+}
+.apiHint .small {
+  margin-top: 3px;
+}
+.apiCheck {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.authRow select {
+  width: 180px;
+}
+.keyActions,
+.apiList {
+  margin-top: 18px;
+}
+.apiList,
+.apiEntry {
+  padding-top: 14px;
+  border-top: 1px solid var(--st-line-soft);
+  font-size: 14px;
+}
+.apiEntry {
+  margin-top: 12px;
+}
+.apiEntry code {
+  overflow-wrap: anywhere;
+}
+.apiEntry .small {
+  font-size: 12px;
+  margin-top: 3px;
+}
+.formrow input:invalid {
+  border-color: var(--st-warn-text);
+}
