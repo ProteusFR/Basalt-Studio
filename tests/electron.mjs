@@ -118,7 +118,7 @@ try {
             "Content-Range": "bytes 0-63/65536",
           },
         });
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await new Promise((resolve) => setTimeout(resolve, 900));
       return new Response(file);
     };
   }, createHash("sha256").update(model).digest("hex"));
@@ -131,6 +131,16 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: /^Download / })
     .click();
+  await page.evaluate(async () => {
+    const send = (n, a) => window.studio.run(n, a);
+    const packs = (await send("load")).data.packs;
+    await send("download", packs[0].file);
+    await send("download", packs[1].file);
+    await send("queue", { action: "first", file: packs[1].file });
+    const { queue } = (await send("load")).data.state;
+    if (queue[0] !== packs[1].file) throw Error("Queue order");
+    await send("queue", { action: "clear" });
+  });
   await page.getByRole("heading", { name: "Model library" }).waitFor();
   await page.getByText("Downloaded", { exact: true }).waitFor();
   assert.deepEqual(await names(), ["Downloaded", "Local"]);

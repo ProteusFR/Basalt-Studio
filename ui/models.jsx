@@ -285,6 +285,54 @@ export function Models({
             Import .basalt
           </Btn>
         </div>
+        {!!s.queue?.length && (
+          <section className="st-card">
+            <div className="row wrap">
+              <strong className="grow">
+                {s.paused ? "Paused" : "Waiting"} · {s.queue.length}
+              </strong>
+              {s.paused && (
+                <Btn
+                  size="sm"
+                  onClick={() => run("queue", { action: "resume" })}
+                >
+                  Resume queue
+                </Btn>
+              )}
+              <button
+                className="link"
+                onClick={() => run("queue", { action: "clear" })}
+              >
+                Clear waiting
+              </button>
+            </div>
+            {s.queue.map((file, i) => (
+              <div className="row" key={file}>
+                <span className="crop grow" title={file}>
+                  {i + 1}. {file}
+                </span>
+                {i > 0 && (
+                  <button
+                    className="link"
+                    onClick={() => run("queue", { action: "first", file })}
+                  >
+                    Move first
+                  </button>
+                )}
+                <button
+                  className="link"
+                  onClick={() => run("queue", { action: "remove", file })}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+            <div className="small">
+              Downloads run one at a time. Closing Studio clears this list.
+              Partial files can be resumed later.
+            </div>
+          </section>
+        )}
         <div className="row wrap filters">
           <div className="st-tabs">
             {["Library", "Discover"].map((t, i) => (
@@ -675,14 +723,20 @@ export function Models({
                   <Btn
                     size="sm"
                     icon="download"
-                    disabled={busy}
+                    disabled={
+                      (busy && !s.job?.model) ||
+                      s.job?.label === m.file ||
+                      s.queue?.includes(m.file)
+                    }
                     onClick={() => choose(m)}
                   >
-                    {s.job?.label === m.file
-                      ? "In progress"
-                      : partial(m)
-                        ? "Resume"
-                        : "Download"}
+                    {s.queue?.includes(m.file)
+                      ? "Queued"
+                      : s.job?.label === m.file
+                        ? "In progress"
+                        : partial(m)
+                          ? "Resume"
+                          : "Download"}
                   </Btn>
                 )}
               </div>
@@ -744,7 +798,7 @@ export function Models({
               <Btn
                 icon="download"
                 disabled={
-                  busy ||
+                  (busy && !s.job?.model) ||
                   s.library.scanning ||
                   (!owned(choice) && tooLarge(choice))
                 }
@@ -757,9 +811,11 @@ export function Models({
               >
                 {owned(choice)
                   ? "In library"
-                  : partial(choice)
-                    ? "Resume download"
-                    : "Download " + gib(choice.bytes)}
+                  : s.job?.model || s.paused
+                    ? "Add to queue"
+                    : partial(choice)
+                      ? "Resume download"
+                      : "Download " + gib(choice.bytes)}
               </Btn>
             </div>
           </Dialog>

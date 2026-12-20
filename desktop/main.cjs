@@ -133,7 +133,11 @@ function setupTray(enabled, minimize) {
   minimizeToTray = !!tray && !!minimize;
 }
 const { portable, newer, transcript } = require("./options.cjs");
+let benchmark = null;
 const snapshot = () => ({
+  queue: queue.map((p) => p.file),
+  paused,
+  benchmark,
   windows,
   startup: windows && app.getLoginItemSettings().openAtLogin,
   device,
@@ -201,6 +205,34 @@ async function refresh() {
     busy = false;
   }
 }
+const queue = [];
+let paused = false,
+  currentPack = null;
+function nextPack() {
+  if (task || paused || !queue.length || quitting) return;
+  const spec = (currentPack = queue.shift());
+  const dir = library.dir;
+  return work(
+    spec.file,
+    async (signal, report) => {
+      try {
+        if (!packs.includes(spec)) await validateRemote(spec, signal);
+        const file = await download(
+          dir,
+          { ...spec, url: urlFor(spec) },
+          signal,
+          report,
+        );
+        await add([file], false);
+      } catch (e) {
+        await rescan();
+        throw e;
+      }
+    },
+    true,
+  );
+}
+
 function work(label, fn, model = false) {
   if (task) throw new Error("Another download or check is active.");
   if (!model && (engine.child || engine.starting))
@@ -209,7 +241,8 @@ function work(label, fn, model = false) {
     );
   error = null;
   const controller = (task = new AbortController());
-  let previous = 0;
+  let previous = 0,
+    failed = false;
   function report(step, done, total) {
     const now = Date.now();
     if (step === job?.step && now - previous < 225 && done !== total) return;
@@ -221,12 +254,21 @@ function work(label, fn, model = false) {
   Promise.resolve()
     .then(() => fn(controller.signal, report))
     .catch((e) => {
+      failed = true;
       if (!controller.signal.aborted) error = String(e.message).slice(-1800);
     })
     .finally(() => {
+      if (model && currentPack) {
+        if (failed) {
+          queue.unshift(currentPack);
+          paused = true;
+        }
+        currentPack = null;
+      }
       task = null;
       job = null;
       ready = installed(root);
+      nextPack();
       update();
       void refresh();
     });
@@ -341,12 +383,16 @@ async function run(name, arg) {
     case "scan":
       return rescan();
     case "directory": {
+      if (queue.length)
+        throw Error(
+          "Finish or clear the download queue before changing folders.",
+        );
       if (task) return;
       const result = await dialog.showOpenDialog(win, {
         title: "Choose a Basalt model folder",
         properties: ["openDirectory", "createDirectory"],
       });
-      if (!result.canceled && !task) {
+      if (!result.canceled && !task && !queue.length) {
         locations.dir = result.filePaths[0];
         save(settings, locations);
         free = null;
@@ -371,26 +417,27 @@ async function run(name, arg) {
     case "download": {
       const spec = getPack(arg);
       if (!spec) throw Error("Select the pack again.");
-      const dir = library.dir;
-      return work(
-        spec.file,
-        async (signal, report) => {
-          try {
-            if (!packs.includes(spec)) await validateRemote(spec, signal);
-            const file = await download(
-              dir,
-              { ...spec, url: urlFor(spec) },
-              signal,
-              report,
-            );
-            await add([file], false);
-          } catch (e) {
-            await rescan();
-            throw e;
-          }
-        },
-        true,
-      );
+      if (task && !job?.model) throw Error("Wait for setup to finish.");
+      if (job?.label === spec.file || queue.some((q) => q.file === spec.file))
+        throw Error("Pack already queued.");
+      queue.push(spec);
+      nextPack();
+      update();
+      return;
+    }
+    case "queue": {
+      const i = queue.findIndex((q) => q.file === arg.file);
+      if (arg.action === "resume") paused = false;
+      if (arg.action === "clear") {
+        queue.length = 0;
+        paused = false;
+      }
+      if (i >= 0 && arg.action === "remove") queue.splice(i, 1);
+      if (i > 0 && arg.action === "first") queue.unshift(...queue.splice(i, 1));
+      if (!queue.length) paused = false;
+      nextPack();
+      update();
+      return;
     }
     case "forget":
       if (
@@ -451,6 +498,53 @@ async function run(name, arg) {
     case "stop":
       engine.stop();
       return;
+    case "benchmark": {
+      if (
+        engine.state.busy ||
+        engine.request ||
+        !engine.state.online ||
+        engine.state.info?.status !== "loaded"
+      )
+        throw Error("Load a chat model and wait until it is idle.");
+      const model = engine.state.modelId;
+      const start = performance.now();
+      let first = null;
+      benchmark = { model, running: true };
+      update();
+      try {
+        const result = await engine.chat(
+          {
+            messages: [
+              {
+                role: "user",
+                content:
+                  "Write a detailed numbered list of 50 facts about the solar system, one sentence each.",
+              },
+            ],
+            maxTokens: 128,
+            temperature: 0,
+          },
+          (delta) => {
+            if (first == null && (delta.text || delta.thinking))
+              first = performance.now() - start;
+          },
+        );
+        const elapsed = (performance.now() - start) / 1000;
+        benchmark = {
+          model,
+          elapsed,
+          first,
+          tokens: result.usage?.completion_tokens,
+          rate: result.tokensPerSecond,
+        };
+        return true;
+      } catch (e) {
+        benchmark = null;
+        throw e;
+      } finally {
+        update();
+      }
+    }
     case "chat": {
       // The final IPC reply can overtake queued streaming events. Always
       // return the full answer so the saved turn includes its last tokens.

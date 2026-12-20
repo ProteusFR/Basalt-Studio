@@ -358,6 +358,7 @@ function Metric({ label, unit, values, timestamps, max }) {
 }
 export function Monitor({ s, run, samples, notice, prefs, go, streaming }) {
   const [unloading, setUnloading] = useState(null);
+  const bench = s.benchmark;
   const shown = liveModel(s.engine);
   const count = s.library.items.filter((m) =>
     prefs.apiModels.includes(m.file),
@@ -386,6 +387,57 @@ export function Monitor({ s, run, samples, notice, prefs, go, streaming }) {
             </Btn>
           )}
         </div>
+        {e.online && (
+          <section className="st-card">
+            <div className="row wrap">
+              <strong className="grow">Local benchmark</strong>
+              {bench?.running ? (
+                <Btn size="sm" onClick={() => run("cancelChat")}>
+                  Cancel benchmark
+                </Btn>
+              ) : (
+                <Btn
+                  size="sm"
+                  disabled={
+                    streaming ||
+                    e.busy ||
+                    e.refreshing ||
+                    e.info?.status !== "loaded"
+                  }
+                  onClick={() => run("benchmark")}
+                >
+                  Run benchmark
+                </Btn>
+              )}
+            </div>
+            <p className="small">
+              Load the Studio chat model first. One fixed prompt, up to 128 new
+              tokens, temperature 0. Stop other requests for consistent results.
+            </p>
+            {bench && (
+              <div role="status">
+                <strong>{bench.model}</strong> ·{" "}
+                {bench.running ? (
+                  "Measuring…"
+                ) : (
+                  <>
+                    {bench.rate
+                      ? bench.rate.toFixed(1) + " tok/s decode"
+                      : bench.tokens
+                        ? (bench.tokens / bench.elapsed).toFixed(1) +
+                          " tok/s overall"
+                        : "Speed unavailable"}{" "}
+                    · {bench.tokens ?? "Unknown"} tokens ·{" "}
+                    {bench.first == null
+                      ? "No first token"
+                      : Math.round(bench.first) + " ms to first token"}{" "}
+                    · {bench.elapsed.toFixed(2)} s total
+                  </>
+                )}
+              </div>
+            )}
+          </section>
+        )}
         <div className="st-card">
           <div className="row">
             <Icon name="models" />

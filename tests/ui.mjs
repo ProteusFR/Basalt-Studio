@@ -195,6 +195,10 @@ try {
     .evaluate((el) => el.scrollIntoView());
   await shot("defaults");
   await click("Models");
+  await click("Check fit");
+  await click("Save current settings");
+  await click("Remove profile");
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await click("Load");
   await page
     .getByLabel("Message", { exact: true })

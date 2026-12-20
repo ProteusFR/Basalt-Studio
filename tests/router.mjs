@@ -240,6 +240,10 @@ try {
   await click("Send");
   await page.getByText("answer of A", { exact: false }).waitFor();
   await side("A");
+  await click("Monitor");
+  await click("Run benchmark");
+  await page.getByText(/s total/).waitFor();
+  await click("Chat");
   await page.getByLabel("Studio chat model").selectOption("B");
   await click("Monitor");
   await status("A", "Loaded");
