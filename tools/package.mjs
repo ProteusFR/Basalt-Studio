@@ -91,8 +91,17 @@ fs.unlinkSync(target + "/electron.exe");
 fs.unlinkSync(target + "/resources/default_app.asar");
 await createPackage("dist", target + "/resources/app.asar");
 fs.cpSync("licenses", target + "/licenses", { recursive: true });
-if (fs.existsSync("README.md"))
-  fs.copyFileSync("README.md", target + "/README.txt");
+// The top-level LICENSE in the Electron distribution belongs to Electron.
+fs.copyFileSync("LICENSE", target + "/licenses/Basalt-Studio.txt");
+const docs = "https://github.com/ProteusFR/Basalt-Studio";
+const guide = fs
+  .readFileSync("README.md", "utf8")
+  .replace(/\]\(#/g, "](" + docs + "#")
+  .replace(
+    /\]\((?=(?:docs|licenses)\/|(?:LICENSE|[A-Z_]+\.md)\))/g,
+    "](" + docs + "/blob/main/",
+  );
+fs.writeFileSync(target + "/README.txt", guide);
 const uninstall = fs
   .readdirSync(target, { recursive: true })
   .sort()
