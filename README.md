@@ -2,7 +2,7 @@
 
 A Windows x64 desktop app for local inference with Basalt 0.10.0. This independent project adapts Strata’s React interface, sidebar, controls, icons, setup illustration and monitoring charts. It uses Electron and a purpose-built Basalt host. The focus is model management, chat, diagnostics and the local API. Strata’s task automation, coding agents, remote access and tools are outside this build.
 
-**[Download the Windows installer](https://github.com/ProteusFR/Basalt-Studio/releases/download/v1.0.5/Basalt-Studio-1.0.5-Setup.exe)** · [Portable ZIP and checksums](https://github.com/ProteusFR/Basalt-Studio/releases/tag/v1.0.5) · [Installation guide](#install)
+**[Download the Windows installer](https://github.com/ProteusFR/BasaltStudio/releases/download/v1.0.5/Basalt-Studio-1.0.5-Setup.exe)** · [Portable ZIP and checksums](https://github.com/ProteusFR/BasaltStudio/releases/tag/v1.0.5) · [Installation guide](#install)
 
 Basalt Studio runs on Windows 10 or 11 x64 and requires an NVIDIA Blackwell GPU with compute capability 12.0 and driver branch 580 or newer. The first launch downloads the engine separately.
 
