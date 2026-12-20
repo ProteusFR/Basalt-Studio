@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Btn, Icon, IconBtn, mark, running, activeModel } from "./common";
+import { Btn, Icon, IconBtn, mark, running, modelName } from "./common";
 
 const plugins = [remarkGfm];
 const components = {
@@ -130,7 +130,9 @@ export function Chat({
     input = useRef(),
     follow = useRef(true);
   const e = s.engine,
-    ready = e.phase === "ready";
+    ready =
+      e.online && ["loaded", "unloaded", "asleep"].includes(e.info?.status);
+  const choosing = e.online && (!e.modelId || e.info?.status === "failed");
   const opts = e.info?.reasoning?.supported_efforts || [];
   useEffect(() => {
     setDraft("");
@@ -164,7 +166,7 @@ export function Chat({
       text: "",
       thinking: "",
       pending: true,
-      model: activeModel(s)?.name,
+      model: modelName(e.info),
     };
     const next = {
       ...chat,
@@ -182,7 +184,9 @@ export function Chat({
     render();
     const start = performance.now();
     let frame;
+    const requestId = crypto.randomUUID();
     incoming.current = (delta) => {
+      if (delta.requestId !== requestId) return;
       if ("liveRate" in delta) answer.liveRate = delta.liveRate;
       answer.text += delta.text || "";
       answer.thinking += delta.thinking || "";
@@ -196,6 +200,7 @@ export function Chat({
       const result = await run(
         "chat",
         {
+          requestId,
           messages,
           maxTokens: prefs.maxTokens,
           temperature: prefs.temperature,
@@ -254,22 +259,30 @@ export function Chat({
             <h1>
               {ready
                 ? "What’s on your mind?"
-                : running(e)
-                  ? "Loading your model…"
-                  : s.ready
-                    ? "Choose a model"
-                    : "Welcome to Basalt Studio"}
+                : choosing
+                  ? "Choose a chat model"
+                  : running(e)
+                    ? "Connecting to your model…"
+                    : s.ready
+                      ? "Choose a model"
+                      : "Welcome to Basalt Studio"}
             </h1>
             <p>
               {ready
-                ? "Your messages stay on this PC."
-                : running(e)
-                  ? "You can follow the engine log in Monitor."
-                  : s.ready
-                    ? "Load a Basalt model to start a local chat."
-                    : "Install the engine to start a local chat."}
+                ? e.info?.status === "unloaded"
+                  ? "Your first message will load " +
+                    modelName(e.info) +
+                    " on this PC."
+                  : "Your messages stay on this PC."
+                : choosing
+                  ? "Pick a model above. It loads when you send a message."
+                  : running(e)
+                    ? "You can follow the engine log in Monitor."
+                    : s.ready
+                      ? "Load a Basalt model to start a local chat."
+                      : "Install the engine to start a local chat."}
             </p>
-            {!ready && (
+            {!ready && !choosing && (
               <Btn
                 variant="primary"
                 icon={running(e) ? "activity" : s.ready ? "models" : "engine"}
@@ -321,7 +334,11 @@ export function Chat({
           <textarea
             ref={box}
             placeholder={
-              ready ? "Message Basalt…" : "Load a model to send a message"
+              ready
+                ? "Message Basalt…"
+                : choosing
+                  ? "Choose a chat model above"
+                  : "Load a model to send a message"
             }
             aria-label="Message"
             value={draft}
@@ -363,7 +380,9 @@ export function Chat({
               onClick={() => go("Settings")}
             />
             <span className="small">
-              {ready ? e.context?.toLocaleString() + " context" : "Local chat"}
+              {ready && e.context
+                ? e.context.toLocaleString() + " context"
+                : "Local chat"}
             </span>
             <div className="spacer" />
             {ready && opts.length > 0 && (

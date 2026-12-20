@@ -1,5 +1,13 @@
 # Verification notes
 
+## Release 1.0.3
+
+The packaged Electron app on Linux started the API with both test models listed on demand. An external request with an Anthropic version header and API key called POST /v1/messages and loaded B. The test unloaded B from Monitor and requested A through the same endpoint. It also started with A preloaded, requested B externally, verified the B status in Monitor, the library and the sidebar, then sent a Studio chat message to A and verified the complete reply. Picking a different chat model did not trigger an immediate load.
+
+The test used Basalt 0.10.0's HTTP handler and router with the upstream SwapEngine test doubles. These simulate the GPU processes. Separately, Basalt's Linux release accepted the lazy configuration with its own scripted engine. The default tests cover load transitions, errors, stale row labels and single-model unload/reload. The offline Windows dependency archive test was skipped. Windows setup, real weights, GPU memory release and Claude Code itself were not tested.
+
+To repeat the router test on Linux after a build, set ELECTRON to a Linux Electron executable, BASALT_SOURCE to the Basalt v0.10.0 source tree and BASALT_TEST_ROOT to the Linux release containing its Python environment. Run `node tests/router.mjs`. Its launcher and temporary test profile are outside the packaged application.
+
 ## Release 1.0.2
 
 The upstream Linux Basalt scripted engine accepted the new API defaults and returned both configured IDs at /v1/models. Integration tests made a request for the second model with an explicit reasoning override and a Studio request for the first. They restarted the server with the same test key, verified that missing credentials returned HTTP 401, then verified unauthenticated access in local no-key mode. The test also checks that the key is absent from the model config and renderer state.

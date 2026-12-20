@@ -358,7 +358,13 @@ test(
       server.close();
     });
     const engine = new Engine("", "", () => {});
-    engine.set({ phase: "ready", port: server.address().port });
+    engine.set({
+      phase: "ready",
+      online: true,
+      modelId: "basalt",
+      info: { status: "loaded" },
+      port: server.address().port,
+    });
     const chunks = [];
     const result = await engine.chat(
       { messages: [{ role: "user", content: "hello" }], maxTokens: 50 },
@@ -571,3 +577,97 @@ console.log(JSON.stringify({memory:{kv:"fp8",largest_context:{fp8:{starts:60000,
     );
   },
 );
+
+test("API-only startup sets lazy and requires a pack, and Load still preloads", () => {
+  const files = ["one.basalt", "two.basalt"];
+  const lazy = config(null, prefs, files);
+  assert.equal(lazy.server.lazy, true);
+  assert.equal(lazy.server.host, "127.0.0.1");
+  assert.deepEqual(
+    lazy.models.map((m) => m.alias),
+    ["one", "two"],
+  );
+  assert.equal(config(null, prefs, [files[1]]).models[0].alias, "basalt");
+  assert.throws(() => config(null, prefs, []), /at least one/);
+  assert.equal(config(files[0], prefs, [files[1]]).server.lazy, undefined);
+});
+
+test("Basalt status distinguishes API availability, swaps and the selected chat target", () => {
+  const { serverStatus, chatTarget } = require("../desktop/status.cjs");
+  const files = [
+    { file: "A.basalt", id: "A" },
+    { file: "B.basalt", id: "B" },
+  ];
+  const snapshot = {
+    service: "basalt",
+    model: "A",
+    loaded: false,
+    models: files.map(({ id }) => ({
+      id,
+      status: { value: "unloaded" },
+      context_length: id === "A" ? 8192 : 16384,
+    })),
+  };
+  const idle = serverStatus(files, snapshot);
+  assert.equal(idle.phase, "standby");
+  assert.equal(idle.residentId, null);
+  assert.equal(idle.online, true);
+  assert.equal(chatTarget(idle.models, null).modelId, null);
+  snapshot.loaded = true;
+  snapshot.models[0].status.value = "loaded";
+  assert.equal(serverStatus(files, snapshot).residentId, "A");
+  const switching = serverStatus(files, {
+    ...snapshot,
+    model: "B",
+    loading: true,
+    load: { percent: 42 },
+    swap: { from: "A", to: "B", phase: "unloading" },
+  });
+  assert.equal(switching.phase, "loading");
+  assert.equal(switching.loadingId, "B");
+  assert.equal(switching.percent, 42);
+  assert.deepEqual(
+    switching.models.map((m) => m.status),
+    ["unloading", "loading"],
+  );
+  // A stale pair of row labels must not override a completed swap.
+  const changed = serverStatus(files, { ...snapshot, model: "B" });
+  assert.equal(changed.residentId, "B");
+  assert.deepEqual(
+    changed.models.map((m) => m.status),
+    ["unloaded", "loaded"],
+  );
+  const selected = chatTarget(changed.models, "A");
+  assert.equal(selected.file, "A.basalt");
+  assert.equal(selected.context, 8192);
+  assert.equal(selected.info.status, "unloaded");
+  assert.equal(chatTarget(changed.models, "B").context, 16384);
+  const both = serverStatus(files, { ...snapshot, loaded_models: ["B", "A"] });
+  assert.deepEqual(
+    both.models.map((m) => m.status),
+    ["loaded", "loaded"],
+  );
+  snapshot.models[0].status = { value: "failed", error: "Missing pack" };
+  const partial = serverStatus(files, { ...snapshot, model: "B" });
+  assert.equal(partial.phase, "ready");
+  assert.equal(partial.models[0].error, "Missing pack");
+  assert.equal(partial.models[0].status, "failed");
+});
+
+test("single-model API polls reflect unloading, recovery and subsequent reload", () => {
+  const { serverStatus } = require("../desktop/status.cjs");
+  const configured = [{ file: "Chat.basalt", id: "basalt" }];
+  const status = (value) =>
+    serverStatus(configured, {
+      service: "basalt",
+      model: "basalt",
+      loaded: value === "loaded",
+      models: [{ id: "basalt", status: { value } }],
+    });
+  assert.equal(status("starting").phase, "starting");
+  assert.equal(status("loaded").residentId, "basalt");
+  assert.equal(status("unloaded").phase, "standby");
+  assert.equal(status("unloaded").residentId, null);
+  assert.equal(status("loading").loadingId, "basalt");
+  assert.equal(status("loaded").phase, "ready");
+});

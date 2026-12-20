@@ -80,6 +80,8 @@ try {
           case "start":
             state.engine = {
               phase: "ready",
+              online: true,
+              residentId: "Qwen4-35B-A3B-NVFP4",
               modelId: "Qwen4-35B-A3B-NVFP4",
               auth: arg.prefs.auth,
               models: [
@@ -100,7 +102,11 @@ try {
               file: arg.file,
               context: 8192,
               port: 8080,
-              info: { reasoning: { supported_efforts: ["none", "low"] } },
+              info: {
+                file: arg.file,
+                status: "loaded",
+                reasoning: { supported_efforts: ["none", "low"] },
+              },
             };
             break;
           case "stop":
@@ -109,11 +115,14 @@ try {
           case "chat":
             window.listener({
               delta: {
+                requestId: arg.requestId,
                 text: "**Test reply** with a code block.\n\n```js\nconst x = 1;\n```",
                 thinking: "Sample reasoning.",
               },
             });
-            window.listener({ delta: { liveRate: 44.2 } });
+            window.listener({
+              delta: { requestId: arg.requestId, liveRate: 44.2 },
+            });
             await new Promise((resolve) => (window.finishReply = resolve));
             return {
               data: {
@@ -211,7 +220,7 @@ try {
   assert.equal(await page.evaluate(() => window.copied), "Gemma-4-12B-it-F8");
   await click("Switch theme");
   await shot("monitor");
-  await click("Stop model");
+  await click("Stop API");
   await click("Settings");
   await shot("settings");
   await click("Models");

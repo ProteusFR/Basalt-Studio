@@ -307,26 +307,48 @@ async function run(name, arg) {
       save(settings, locations);
       await rescan();
       return;
+    case "startApi":
     case "start": {
       if (task && !job?.model)
         throw new Error("Wait for the current task to finish.");
       if (!ready) throw new Error("Set up the Basalt engine first.");
-      const model = library.items.find((m) => m.file === arg.file);
-      if (!model) throw new Error("Import a Basalt model first.");
+      const primary =
+        name === "startApi"
+          ? null
+          : library.items.find((m) => m.file === arg.file)?.file;
+      if (primary === undefined)
+        throw new Error("Import a Basalt model first.");
       const selected = new Set(arg.prefs.apiModels || []);
       const extras = library.items
-        .filter((m) => m.file !== model.file && selected.has(m.file))
+        .filter((m) => m.file !== primary && selected.has(m.file))
         .map((m) => m.file);
-      for (const file of [model.file, ...extras]) inspect(file);
+      if (!primary && !extras.length)
+        throw Error("Check at least one API model in Models.");
+      if (primary) inspect(primary);
+      for (const file of extras) inspect(file);
       const savedKey =
         arg.prefs.auth === "fixed" ? persistentKey(profile, safeStorage) : null;
-      return engine.start(model.file, arg.prefs, [], extras, savedKey);
+      return engine.start(primary, arg.prefs, [], extras, savedKey);
     }
+    case "selectChat":
+      return engine.selectChat(arg);
+    case "unload":
+      return engine.unload(arg);
     case "stop":
       engine.stop();
       return;
-    case "chat":
-      return engine.chat(arg, (delta) => send({ delta }));
+    case "chat": {
+      // The final IPC reply can overtake queued streaming events. Always
+      // return the full answer so the saved turn includes its last tokens.
+      let text = "",
+        thinking = "";
+      const result = await engine.chat(arg, (delta) => {
+        text += delta.text || "";
+        thinking += delta.thinking || "";
+        send({ delta: { ...delta, requestId: arg.requestId } });
+      });
+      return { ...result, text, thinking };
+    }
     case "cancelChat":
       engine.cancel();
       return;

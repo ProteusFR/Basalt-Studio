@@ -14,7 +14,9 @@ import {
   Dialog,
   Status,
   Progress,
-  activeModel,
+  liveModel,
+  modelName,
+  modelLabels,
   running,
   phases,
 } from "./common";
@@ -182,9 +184,9 @@ function App() {
         {error || "Starting Basalt Studio…"}
       </div>
     );
-  const shared = { s, run, go, prefs, setPrefs, notice };
+  const shared = { s, run, go, prefs, setPrefs, notice, streaming };
   const e = s.engine,
-    model = activeModel(s),
+    model = liveModel(e),
     active = running(e);
   const chats = history
     .filter((h) => h.title.toLowerCase().includes((query || "").toLowerCase()))
@@ -303,13 +305,15 @@ function App() {
               go(active ? "Monitor" : s.ready ? "Models" : "Setup")
             }
           >
-            <div className="indicator" data-active={e.phase === "ready"}>
+            <div className="indicator" data-active={!!e.online}>
               <Icon name="engine" />
             </div>
             {!rail && (
               <div className="grow">
                 <strong className="crop">
-                  {active ? model?.name : "Basalt " + s.version}
+                  {active
+                    ? modelName(model) || "Local API"
+                    : "Basalt " + s.version}
                 </strong>
                 <div className="small crop">
                   {s.job
@@ -349,22 +353,45 @@ function App() {
                     : "Preferences"}
           </strong>
           {page === "Chat" ? (
-            <button className="modelpick row" onClick={() => go("Models")}>
-              <Icon name="models" size={16} />
-              <span className="crop">
-                {active ? model?.name : "Choose model"}
-              </span>
-              <Icon name="chevron" size={14} />
-            </button>
+            e.online ? (
+              <select
+                aria-label="Studio chat model"
+                className="modelpick"
+                value={e.modelId || ""}
+                disabled={streaming}
+                onChange={(ev) => run("selectChat", ev.target.value)}
+              >
+                {!e.modelId && (
+                  <option value="" disabled>
+                    Choose chat model
+                  </option>
+                )}
+                {e.models.map((row) => (
+                  <option
+                    key={row.id}
+                    value={row.id}
+                    disabled={["starting", "failed", "unloading"].includes(
+                      row.status,
+                    )}
+                  >
+                    {modelName(row)} · {modelLabels[row.status]}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <button className="modelpick row" onClick={() => go("Models")}>
+                <Icon name="models" size={16} />
+                <span className="crop">
+                  {active ? phases[e.phase] : "Choose model"}
+                </span>
+                <Icon name="chevron" size={14} />
+              </button>
+            )
           ) : (
             page !== "Monitor" && <Status engine={e} />
           )}
           {active && page !== "Monitor" && (
-            <IconBtn
-              name="stop"
-              title="Stop model"
-              onClick={() => run("stop")}
-            />
+            <IconBtn name="stop" title="Stop API" onClick={() => run("stop")} />
           )}
           {active && page !== "Chat" && (
             <Btn icon="chat" size="sm" onClick={() => go("Chat")}>
@@ -415,7 +442,6 @@ function App() {
           setChat={setChat}
           saving={saving}
           incoming={incoming}
-          streaming={streaming}
           setStreaming={setStreaming}
           visible={page === "Chat"}
         />

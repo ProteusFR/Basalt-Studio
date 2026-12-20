@@ -11,7 +11,10 @@ import {
   running,
   Hardware,
   Checks,
-  activeModel,
+  liveModel,
+  modelName,
+  StartApi,
+  ModelStatus,
 } from "./common";
 export function Settings({ s, run, prefs, setPrefs, notice }) {
   const [replace, confirm] = useState(false);
@@ -296,7 +299,7 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
           </label>
         </section>
         <div className="row small about">
-          Basalt Studio 1.0.2 · Independent desktop app using{" "}
+          Basalt Studio 1.0.3 · Independent desktop app using{" "}
           <button className="link" onClick={() => run("docs", "basalt")}>
             Basalt
           </button>{" "}
@@ -328,7 +331,12 @@ function Metric({ label, unit, values, timestamps, max }) {
     </div>
   );
 }
-export function Monitor({ s, run, samples, notice }) {
+export function Monitor({ s, run, samples, notice, prefs, go, streaming }) {
+  const [unloading, setUnloading] = useState(null);
+  const shown = liveModel(s.engine);
+  const count = s.library.items.filter((m) =>
+    prefs.apiModels.includes(m.file),
+  ).length;
   const e = s.engine,
     d = s.device,
     times = samples.map((v) => v.time);
@@ -349,19 +357,26 @@ export function Monitor({ s, run, samples, notice }) {
           <Status engine={e} />
           {running(e) && (
             <Btn size="sm" icon="stop" onClick={() => run("stop")}>
-              Stop model
+              Stop API
             </Btn>
           )}
         </div>
         <div className="st-card">
           <div className="row">
             <Icon name="models" />
-            <h2 className="crop">{activeModel(s)?.name || "Local server"}</h2>
+            <h2 className="crop">{modelName(shown) || "Local API"}</h2>
           </div>
-          {e.phase === "ready" || (running(e) && e.info) ? (
+          {e.online ? (
             <>
               <p>
-                OpenAI-compatible endpoint ·{" "}
+                {e.phase === "standby"
+                  ? "Models load on first request"
+                  : e.phase === "loading"
+                    ? "Loading weights…"
+                    : e.phase === "starting"
+                      ? "Checking models…"
+                      : "OpenAI-compatible endpoint"}{" "}
+                ·{" "}
                 {e.auth === "none"
                   ? "No API key required"
                   : e.auth === "fixed"
@@ -398,25 +413,40 @@ export function Monitor({ s, run, samples, notice }) {
                   <strong className="grow">API model IDs</strong>
                   <code>GET /v1/models</code>
                 </div>
-                {(
-                  e.models || [
-                    { id: "basalt", status: "loaded", context: e.context },
-                  ]
-                ).map((m) => (
+                {e.models.map((m) => (
                   <div className="row apiEntry" key={m.id}>
                     <div className="grow">
                       <code>{m.id}</code>
                       <div className="small">
-                        {m.id === e.modelId ? "Studio chat · " : ""}
-                        {m.context?.toLocaleString()} tokens
-                        {m.reasoning?.default_effort &&
-                          " · Thinking " + m.reasoning.default_effort}
-                        {m.error && " · " + m.error}
+                        {[
+                          m.id === e.modelId && "Selected for chat",
+                          m.context && m.context.toLocaleString() + " tokens",
+                          m.reasoning?.default_effort &&
+                            "Thinking " + m.reasoning.default_effort,
+                          m.error,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </div>
                     </div>
-                    <span className="small">
-                      {m.status === "unloaded" ? "On demand" : m.status}
-                    </span>
+                    <ModelStatus model={m} />
+                    {m.status === "loaded" && (
+                      <Btn
+                        size="sm"
+                        disabled={!!unloading || streaming}
+                        title="Free memory and keep the API running"
+                        onClick={async () => {
+                          setUnloading(m.id);
+                          try {
+                            await run("unload", m.id);
+                          } finally {
+                            setUnloading(null);
+                          }
+                        }}
+                      >
+                        {unloading === m.id ? "Unloading…" : "Unload"}
+                      </Btn>
+                    )}
                     <IconBtn
                       name="copy"
                       title={"Copy model ID " + m.id}
@@ -428,12 +458,28 @@ export function Monitor({ s, run, samples, notice }) {
                 ))}
               </div>
             </>
-          ) : (
+          ) : running(e) ? (
             <p>
-              {running(e)
-                ? "Waiting for Basalt to load the model."
-                : "Load a model to start the local API."}
+              {e.phase === "reconnecting"
+                ? "Reconnecting to Basalt…"
+                : "Starting the local API…"}
             </p>
+          ) : (
+            <div className="row wrap apiLaunch">
+              <p className="grow">
+                {!s.ready
+                  ? "Install Basalt to start the API."
+                  : count
+                    ? count + " selected. Models load on their first request."
+                    : "Check API beside the models you want to serve."}
+              </p>
+              <Btn size="sm" onClick={() => go(s.ready ? "Models" : "Setup")}>
+                {s.ready ? "Choose models" : "Set up engine"}
+              </Btn>
+              {s.ready && count > 0 && (
+                <StartApi s={s} prefs={prefs} go={go} run={run} />
+              )}
+            </div>
           )}
         </div>
         <h3>System · Last 60 seconds</h3>

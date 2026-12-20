@@ -1,13 +1,21 @@
-# Basalt Studio 1.0.2
+# Basalt Studio 1.0.3
 
 A Windows x64 desktop app for local inference with Basalt 0.10.0. This independent project adapts Strata’s React interface, sidebar, controls, icons, setup illustration and monitoring charts. It uses Electron and a purpose-built Basalt host. The focus is model management, chat, diagnostics and the local API. Strata’s task automation, coding agents, remote access and tools are outside this build.
 
-## New in 1.0.2
+## New in 1.0.3
+
+- **Start the API without loading a model.** In Models, check API beside one or more local packs and choose **Start API**. Monitor shows the URL, key and IDs as soon as the server is available. You can also start the API from Monitor after choosing packs. Basalt checks the files at startup and loads weights on the first inference request. Auto context still runs the GPU memory planner. When Vision is enabled, it applies to the first checked model in library order.
+- **See what is loaded.** Monitor, the sidebar and the library follow the live Basalt server, including switches triggered by external clients. On demand means the pack is registered and currently unloaded. The first request or a switch can take time.
+- **Keep chat independent.** For example, when Studio chat uses A and an Anthropic client requests B, Studio shows B loaded and A on demand. The next Studio message still goes to A unless you select B in the chat dropdown. Selecting a model for chat does not load it.
+- **Free GPU memory.** In Monitor choose Unload beside the loaded model to keep serving requests. Stop API shuts down the whole server. Wait for active requests to finish before unloading.
+- Very fast streamed replies now keep their complete text even when the last tokens reach the interface late.
+
+## Earlier changes in 1.0.2
 
 Close Studio and run the installer to upgrade. Existing chat and model files stay in place. Stop the local server before changing its settings or the set of models.
 
 - **Models → Context → Auto** runs Basalt's GPU memory planner for each selected pack and KV format. It rounds down to a power of two that fits on GPU, up to 1M tokens. If experts must be offloaded it caps the planned size at 32K. If the planner is unavailable Studio uses 8K and records this in Monitor. A plan estimates what can fit at launch. Other GPU activity can change the result. New profiles start on Auto. Existing profiles keep their context selection.
-- **Models → API** lets you check additional packs, or choose Select all. Click Load on the model you want in Studio chat. Monitor lists the IDs and current load states. The server lists multiple models and switches weights on demand on the same GPU. Allow time for loading when switching. The models share your GPU and KV settings. Vision applies to the chat model. For multiple GPU IDs Studio uses Basalt's peer mode.
+- **Models → API** lets you check additional packs, or choose Select all. Click Load on the model you want in Studio chat. Monitor lists the IDs and current load states. The server lists multiple models and switches weights on demand on the same GPU. Allow time for loading when switching. The models share your GPU and KV settings. When using Load, Vision applies to that model. For multiple GPU IDs Studio uses Basalt's peer mode.
 - **Settings → Local server → API key** offers a fresh session key (default), a generated reusable key with copy and replace actions, or no key. The saved key is protected by Windows for your user account. Studio passes keys through a temporary file during startup. No-key mode still listens only on 127.0.0.1. Anyone running software on the PC could use the server and model controls in this mode.
 - **Settings → API defaults** controls thinking level, thinking token budget, answer reserve, temperature, Top P, Top K, Min P, repetition penalty and seed. Basalt applies these when a request omits them. Each model determines its supported reasoning levels. Studio chat can override temperature and effort separately.
 - Copy buttons in chat and Monitor now use the native desktop clipboard. Message copying preserves the original Markdown.
@@ -28,14 +36,14 @@ Copy the base URL and key in Monitor. Send the key as a bearer token in the Auth
 ## Install
 
 1. Use Windows 10 or 11 x64 with an NVIDIA Blackwell GPU reporting compute capability 12.0, a current NVIDIA driver from branch 580 or newer, and enough VRAM and RAM for the chosen pack. Basalt's minimum Windows version is 10 1903. An RTX 50-series desktop card is an example of this GPU generation. AMD, Intel, older NVIDIA GPUs and CPU-only systems cannot run this engine.
-2. Run **Basalt-Studio-1.0.2-Setup.exe**. It installs for your account and creates Start menu and desktop shortcuts. Alternatively, extract the entire app ZIP and run **Basalt Studio.exe** inside the extracted folder. Keep the adjacent files together. Both builds are unsigned. Windows may show an unknown-publisher warning.
+2. Run **Basalt-Studio-1.0.3-Setup.exe**. It installs for your account and creates Start menu and desktop shortcuts. Alternatively, extract the entire app ZIP and run **Basalt Studio.exe** inside the extracted folder. Keep the adjacent files together. Both builds are unsigned. Windows may show an unknown-publisher warning.
 3. Open Studio and choose **Install engine**. Allow about 600 MB of downloads and 2 GiB free for setup. Studio installs Basalt, CUDA 13 cuBLAS and uv locally, then uv sets up Python 3.13 and Basalt’s locked packages. No separate developer tools, CUDA toolkit or Python installation is needed. The NVIDIA graphics driver must already be installed. The app shows Basalt’s diagnostics after setup.
 4. Choose **Models → Import .basalt** or use **Models → Discover**. Check the model card and hardware requirements before choosing Download. The smallest listed pack uses about 13.4 GiB on disk. A pack’s file size does not tell you how much memory it needs. With a split pack, put every part in the same folder and import part 01. Strata packs and raw GGUF files require separate conversion to a Basalt pack.
-5. In **Library**, start with Auto context, automatic KV cache and Vision off. Click **Load** and wait for the status to change to Ready. Press Enter to send a message or Shift+Enter for a line break. Use New chat or Ctrl+N for another conversation. Search with Ctrl+F.
+5. In **Library**, start with Auto context, automatic KV cache and Vision off. For chat, click **Load** and wait for Model loaded. For API use, check the packs and choose **Start API**. Press Enter to send a message or Shift+Enter for a line break. Use New chat or Ctrl+N for another conversation. Search with Ctrl+F.
 
 ## Local data and the server
 
-- Studio listens only on 127.0.0.1. While a model runs, **Monitor** shows the OpenAI API URL and lets you copy the active key and model IDs. The default base URL is `http://127.0.0.1:8080/v1`. Basalt also provides its native Anthropic endpoint. Keep the key private. Stop the server to end the session.
+- Studio listens only on 127.0.0.1. While the API runs, **Monitor** shows the OpenAI API URL and lets you copy the active key and model IDs. The default base URL is `http://127.0.0.1:8080/v1`. Basalt also provides its native Anthropic endpoint. Keep the key private. Stop the server to end the session.
 - The model folder defaults to `%USERPROFILE%\Basalt Models`. Change it under Models or Download models. Existing files stay where they are. Paused downloads resume by choosing the same pack and folder again. A server that does not honor ranges may restart a transfer. The app verifies the full SHA-256 digest before making a download available. Local imports check the pack header, length and split parts. Import only files you trust.
 - Settings, runtime files, the current server configuration and chats live in `%LOCALAPPDATA%\Basalt Studio`. Chats and attached images are saved as plain JSON on this PC. Select the trash icon by a chat to delete it. Removing a library entry leaves the model on disk.
 - At installation and model download time Studio contacts package hosts including GitHub, NVIDIA, PyPI and Hugging Face. Internet is required for these steps. No hosted inference service or account is required.

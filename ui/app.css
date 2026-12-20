@@ -952,3 +952,50 @@ article {
 .formrow input:invalid {
   border-color: var(--st-warn-text);
 }
+.modelStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 4px 9px;
+  border: 1px solid var(--st-line);
+  color: var(--st-ink-muted);
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.modelStatus[data-state="loaded"],
+.modelStatus[data-state="loading"] {
+  color: var(--st-accent-text);
+  background: var(--st-accent-tint);
+  border-color: transparent;
+}
+.modelStatus[data-state="loaded"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: var(--st-accent);
+  border-radius: 50%;
+}
+.modelStatus[data-state="failed"] {
+  color: var(--st-warn-text);
+  background: var(--st-warn-tint);
+}
+.apiLaunch {
+  margin-top: 12px;
+}
+.apiLaunch p {
+  margin: 0;
+}
+select.modelpick {
+  color: var(--st-ink);
+  text-overflow: ellipsis;
+}
+@media (max-width: 1050px) {
+  .apiHint {
+    flex-wrap: wrap;
+  }
+  .apiHint .grow {
+    min-width: 220px;
+  }
+}

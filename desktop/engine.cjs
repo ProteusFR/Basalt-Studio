@@ -7,6 +7,8 @@ const { bin, childOptions, terminate } = require("./runtime.cjs");
 
 const { apiDefaults, aliases, autoContext } = require("./api.cjs");
 
+const { serverStatus, chatTarget } = require("./status.cjs");
+
 function inspect(file) {
   function header(name) {
     const fd = fs.openSync(name, "r");
@@ -88,14 +90,20 @@ function config(file, prefs, additional = []) {
     throw new Error("Invalid KV cache type.");
   if (kv !== "auto") model.kv = kv;
   if (gpu.includes(",")) model["gpu-mode"] = "peer";
-  const files = [...new Set([file, ...additional])];
+  const lazy = file === null;
+  const files = [...new Set(lazy ? additional : [file, ...additional])];
+  if (!files.length) throw Error("Check at least one API model in Models.");
   const ids = aliases(files);
   const models = files.map((f, i) => ({ ...model, model: f, alias: ids[i] }));
   if (vision) models[0].vision = "dynamic";
   return {
     version: 2,
     models,
-    server: { host: "127.0.0.1", port: validInt(port, 1024, 65535, "port") },
+    server: {
+      host: "127.0.0.1",
+      port: validInt(port, 1024, 65535, "port"),
+      ...(lazy ? { lazy: true } : {}),
+    },
   };
 }
 function available(port) {
@@ -188,8 +196,7 @@ class Engine {
     this.starting = true;
     const generation = (this.generation = Symbol());
     this.logs = [];
-    this.seen = false;
-    this.wasReady = false;
+    this.polling = null;
     this.lastPollError = null;
     const auth = prefs.auth ?? "session";
     const controller = (this.planner = new AbortController());
@@ -205,12 +212,13 @@ class Engine {
         (auth === "fixed" && !savedKey)
       )
         throw Error("Invalid API key settings.");
-      this.state.modelId = cfg.models[0].alias;
+      this.state.modelId = file === null ? null : cfg.models[0].alias;
       this.state.models = cfg.models.map((m) => ({
         file: m.model,
         id: m.alias,
         status: "starting",
       }));
+      this.onChange();
       if (prefs.context === "auto") {
         for (const model of cfg.models) {
           controller.signal.throwIfAborted();
@@ -257,6 +265,9 @@ class Engine {
         clearInterval(this.timer);
         this.set({
           phase: "error",
+          online: false,
+          residentId: null,
+          loadingId: null,
           error:
             "Basalt exited (" +
             code +
@@ -265,7 +276,7 @@ class Engine {
               "Check the engine under Settings."),
         });
       });
-      this.timer = setInterval(() => this.poll(generation), 1100);
+      this.timer = setInterval(() => this.poll(generation), 800);
     } catch (e) {
       if (this.generation !== generation) return false;
       this.clearKey();
@@ -275,78 +286,82 @@ class Engine {
       this.starting = false;
     }
   }
-  async poll(id) {
-    if (this.polling || !this.child) return;
-    this.polling = true;
+  async poll(id, force = false) {
+    if ((!force && this.polling) || !this.child || id !== this.generation)
+      return;
+    const token = (this.polling = Symbol());
+    const current = () =>
+      this.polling === token && id === this.generation && this.child;
     try {
-      const health = await fetch(this.url + "/health", {
+      const response = await fetch(this.url + "/v1/status", {
         headers: this.headers,
         signal: AbortSignal.timeout(4500),
         redirect: "error",
-      }).then((r) => r.json());
-      if (id !== this.generation || !this.child) return;
-      if (health.service !== "basalt") throw new Error("Unexpected service.");
-      const multi = this.state.models.length > 1;
-      if (multi || (health.loaded && !this.state.info)) {
-        const res = await fetch(this.url + "/v1/models", {
-          headers: this.headers,
-          signal: AbortSignal.timeout(6000),
-          redirect: "error",
-        });
-        if (!res.ok) throw new Error("API verification failed.");
-        const rows = (await res.json()).data;
-        if (id !== this.generation || !this.child) return;
-        this.removeKeyFile();
-        const info = rows.find((m) => m.id === this.state.modelId);
-        if (!info) throw new Error("Model not available yet.");
-        this.state.models = this.state.models.map((m) => {
-          const row = rows.find((r) => r.id === m.id);
-          return {
-            ...m,
-            status: row?.status?.value || "starting",
-            error: row?.status?.message,
-            context: row?.context_length,
-            reasoning: row?.reasoning,
-          };
-        });
-        this.state.info = info;
-        if (info.status?.value === "failed") {
-          this.set({
-            phase: "loading",
-            error:
-              "Chat model failed to load. Check the engine log or stop and choose another model.",
-          });
-          return;
-        }
-      }
-      const main = this.state.info;
-      const isReady = multi
-        ? main?.status?.value === "loaded" ||
-          (main?.status?.value === "unloaded" &&
-            (health.loaded || this.wasReady))
-        : health.loaded;
-      if (isReady) this.wasReady = true;
-      this.seen = true;
-      this.lastPollError = null;
-      this.set({
-        phase: isReady ? "ready" : "loading",
-        percent: health.load?.percent ?? health.percent,
-        images: multi
-          ? main?.architecture?.input_modalities?.includes("image")
-          : health.images,
-        context: main?.context_length ?? health.max_context,
+        cache: "no-store",
       });
+      if (!response.ok)
+        throw Error(
+          "API status request failed (HTTP " + response.status + ").",
+        );
+      const data = await response.json();
+      if (!current()) return;
+      const status = serverStatus(this.state.models, data);
+      if (!this.state.online) this.removeKeyFile();
+      this.lastPollError = null;
+      this.set({ ...status, ...chatTarget(status.models, this.state.modelId) });
     } catch (e) {
-      if (id === this.generation && this.child) {
+      if (current()) {
         if (this.lastPollError !== e.message) {
           this.log("Checking server: " + e.message);
           this.lastPollError = e.message;
         }
-        if (this.seen) this.set({ phase: "reconnecting" });
+        if (this.state.online)
+          this.set({
+            phase: "reconnecting",
+            online: false,
+            residentId: null,
+            loadingId: null,
+            models: this.state.models.map((m) => ({ ...m, status: "unknown" })),
+          });
       }
     } finally {
-      this.polling = false;
+      if (this.polling === token) this.polling = null;
     }
+  }
+  selectChat(id) {
+    if (this.request) throw Error("Wait for the current reply to finish.");
+    const model = this.state.models?.find((m) => m.id === id);
+    if (
+      !this.state.online ||
+      !model ||
+      !["loaded", "unloaded", "loading", "asleep"].includes(model.status)
+    )
+      throw Error("This model is unavailable for chat.");
+    this.set(chatTarget(this.state.models, id));
+    return true;
+  }
+  async unload(id) {
+    const generation = this.generation;
+    const model = this.state.models?.find((m) => m.id === id);
+    if (!this.state.online || model?.status !== "loaded")
+      throw Error("This model is no longer loaded.");
+    if (this.request) throw Error("Wait for the current reply to finish.");
+    const res = await fetch(this.url + "/v1/unload", {
+      method: "POST",
+      headers: { ...this.headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: id }),
+      signal: AbortSignal.timeout(60000),
+      redirect: "error",
+    });
+    const data = await res.json();
+    if (generation !== this.generation) return;
+    await this.poll(generation, true);
+    if (!res.ok)
+      throw Error(
+        data.error?.message ||
+          "Could not unload. Wait for active requests to finish.",
+      );
+    return true;
   }
   cancel() {
     this.request?.abort();
@@ -363,7 +378,7 @@ class Engine {
   stop() {
     this.planner?.abort();
     this.generation = null;
-    this.seen = false;
+    this.polling = null;
     this.cancel();
     clearInterval(this.timer);
     const child = this.child;
@@ -383,10 +398,17 @@ class Engine {
     this.onChange();
   }
   async chat({ messages, maxTokens, temperature, effort }, emit) {
-    if (this.state.phase !== "ready" || this.request)
-      throw new Error("Wait for a model to be ready.");
+    if (
+      !this.state.online ||
+      !this.state.modelId ||
+      this.request ||
+      !["loaded", "unloaded", "asleep"].includes(this.state.info?.status)
+    )
+      throw new Error(
+        "Choose an available chat model and wait for any active reply to finish.",
+      );
     const body = {
-      model: this.state.modelId ?? "basalt",
+      model: this.state.modelId,
       messages,
       stream: true,
       stream_options: { include_usage: true },

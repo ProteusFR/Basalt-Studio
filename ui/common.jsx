@@ -11,20 +11,74 @@ export const phases = {
   idle: "No model loaded",
   starting: "Starting server",
   loading: "Loading model",
-  ready: "Ready",
+  ready: "Model loaded",
+  standby: "API ready",
   error: "Start failed",
   reconnecting: "Reconnecting",
 };
-export const activeModel = (s) =>
-  s.library.items.find((m) => m.file === s.engine.file) ??
-  (s.engine.file
-    ? {
-        name: s.engine.file
-          .split(/[\\/]/)
-          .pop()
-          .replace(/\.basalt$/i, ""),
+export function modelName(row) {
+  return (
+    row?.file
+      ?.split(/[\\/]/)
+      .pop()
+      .replace(/\.basalt$/i, "") || row?.id
+  );
+}
+export function liveModel(engine) {
+  const id = engine.loadingId ?? engine.residentId;
+  return engine.models?.find((row) => row.id === id);
+}
+export const modelLabels = {
+  starting: "Checking",
+  loaded: "Loaded",
+  loading: "Loading",
+  unloading: "Unloading",
+  unloaded: "On demand",
+  asleep: "Sleeping",
+  failed: "Failed",
+  unknown: "Unknown",
+};
+export function ModelStatus({ model }) {
+  return (
+    <span
+      className="modelStatus"
+      data-state={model.status}
+      title={
+        model.error ||
+        (model.status === "unloaded"
+          ? "Unloaded. The first request loads this model."
+          : undefined)
       }
-    : null);
+    >
+      {modelLabels[model.status] || "Unknown"}
+    </span>
+  );
+}
+export function StartApi({ s, prefs, run, go }) {
+  const count = s.library.items.filter((m) =>
+    prefs.apiModels.includes(m.file),
+  ).length;
+  return (
+    <Btn
+      variant="primary"
+      icon="play"
+      size="sm"
+      disabled={
+        !s.ready || s.library.scanning || !count || (!!s.job && !s.job.model)
+      }
+      title={
+        !count
+          ? "Check API beside at least one model"
+          : "Serve the selected models without loading weights"
+      }
+      onClick={async () => {
+        if ((await run("startApi", { prefs })) !== false) go("Monitor");
+      }}
+    >
+      Start API
+    </Btn>
+  );
+}
 export function Dialog({ title, close, children }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -48,7 +102,11 @@ export function Status({ engine }) {
     <span
       className="st-pill"
       data-state={
-        phase === "ready" ? "generating" : running(engine) ? "reading" : "idle"
+        phase === "ready" || phase === "standby"
+          ? "generating"
+          : running(engine)
+            ? "reading"
+            : "idle"
       }
     >
       <span className="st-pill__dot" />

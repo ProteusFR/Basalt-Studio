@@ -9,6 +9,8 @@ import {
   running,
   Artwork,
   Hardware,
+  StartApi,
+  ModelStatus,
   Checks,
 } from "./common";
 export function Setup({ s, go, run, prefs }) {
@@ -129,7 +131,16 @@ function Folder({ s, run, changed }) {
     </div>
   );
 }
-export function Models({ s, packs, run, go, prefs, setPrefs, downloads }) {
+export function Models({
+  s,
+  packs,
+  run,
+  go,
+  prefs,
+  setPrefs,
+  downloads,
+  streaming,
+}) {
   const tab = downloads ? "Discover" : "Library";
   const [query, search] = useState(""),
     [choice, choose] = useState(),
@@ -183,13 +194,32 @@ export function Models({ s, packs, run, go, prefs, setPrefs, downloads }) {
   const apiFiles = s.library.items.filter((m) =>
     prefs.apiModels.includes(m.file),
   );
-  const served = (file) => s.engine.models?.some((m) => m.file === file);
-  const actions = (model) =>
-    model.file === s.engine.file && active ? (
-      <Btn icon="stop" size="sm" onClick={() => run("stop")}>
-        Stop
-      </Btn>
-    ) : !s.ready ? (
+  const served = (file) => s.engine.models?.find((m) => m.file === file);
+  const actions = (model) => {
+    const row = served(model.file);
+    if (active) {
+      if (!row) return <span className="small">Off API</span>;
+      return (
+        <>
+          <ModelStatus model={row} />
+          <Btn
+            icon="chat"
+            size="sm"
+            disabled={
+              streaming ||
+              !s.engine.online ||
+              ["starting", "failed", "unloading"].includes(row.status)
+            }
+            onClick={async () => {
+              if (await run("selectChat", row.id)) go("Chat");
+            }}
+          >
+            Chat
+          </Btn>
+        </>
+      );
+    }
+    return !s.ready ? (
       <Btn size="sm" icon="engine" onClick={() => go("Setup")}>
         Set up
       </Btn>
@@ -207,6 +237,7 @@ export function Models({ s, packs, run, go, prefs, setPrefs, downloads }) {
         Load
       </Btn>
     );
+  };
   return (
     <div className="page">
       <div className="content">
@@ -383,10 +414,16 @@ export function Models({ s, packs, run, go, prefs, setPrefs, downloads }) {
           <div className="apiHint row">
             <Icon name="layers" size={18} />
             <div className="grow">
-              <strong>API models</strong>
+              <strong>Local API · {apiFiles.length} selected</strong>
               <div className="small">
-                Check API on additional models, then click Load on your chat
-                model. Basalt lists them at /v1/models and switches on demand.
+                {apiFiles.length
+                  ? "Start API loads each model on its first request. Use Load below to start chatting immediately."
+                  : "Check API beside the models you want available. Start API waits for the first request to load weights."}
+                {prefs.vision &&
+                  apiFiles.length > 0 &&
+                  " Vision applies to " +
+                    apiFiles[0].name +
+                    " when starting the API."}
               </div>
             </div>
             <Btn
@@ -404,15 +441,32 @@ export function Models({ s, packs, run, go, prefs, setPrefs, downloads }) {
                 ? "Clear all"
                 : "Select all"}
             </Btn>
+            {s.ready ? (
+              <StartApi s={s} prefs={prefs} run={run} go={go} />
+            ) : (
+              <Btn size="sm" onClick={() => go("Setup")}>
+                Set up engine
+              </Btn>
+            )}
           </div>
         )}
         {active && (
-          <p className="small row">
-            Stop the server to change API models. See live model IDs in Monitor.
-            <Btn size="sm" onClick={() => run("stop")}>
-              Stop model
+          <div className="apiHint row">
+            <Icon name="engine" size={18} />
+            <div className="grow">
+              <strong>Local API</strong>
+              <div className="small">
+                Stop the API to change the model list. Use Monitor to view IDs
+                or unload a model.
+              </div>
+            </div>
+            <Btn size="sm" onClick={() => go("Monitor")}>
+              Monitor
             </Btn>
-          </p>
+            <Btn icon="stop" size="sm" onClick={() => run("stop")}>
+              Stop API
+            </Btn>
+          </div>
         )}
         <section className="st-card collection">
           {list.length === 0 && (
@@ -443,31 +497,28 @@ export function Models({ s, packs, run, go, prefs, setPrefs, downloads }) {
                   </div>
                 </div>
                 <b>{gib(m.bytes)}</b>
-                <label className="apiCheck">
-                  <input
-                    type="checkbox"
-                    aria-label={"Include " + m.name + " in API"}
-                    checked={
-                      active
-                        ? !!served(m.file)
-                        : prefs.apiModels.includes(m.file)
-                    }
-                    disabled={active}
-                    onChange={(ev) =>
-                      setPrefs({
-                        apiModels: ev.target.checked
-                          ? [...prefs.apiModels, m.file]
-                          : prefs.apiModels.filter((f) => f !== m.file),
-                      })
-                    }
-                  />
-                  API
-                </label>
+                {!active && (
+                  <label className="apiCheck">
+                    <input
+                      type="checkbox"
+                      aria-label={"Include " + m.name + " in API"}
+                      checked={prefs.apiModels.includes(m.file)}
+                      onChange={(ev) =>
+                        setPrefs({
+                          apiModels: ev.target.checked
+                            ? [...prefs.apiModels, m.file]
+                            : prefs.apiModels.filter((f) => f !== m.file),
+                        })
+                      }
+                    />
+                    API
+                  </label>
+                )}
                 {actions(m)}
                 <IconBtn
                   name="trash"
                   title="Remove from library"
-                  disabled={active && served(m.file)}
+                  disabled={active && !!served(m.file)}
                   onClick={() => forget(m)}
                 />
               </div>
