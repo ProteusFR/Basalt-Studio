@@ -21,7 +21,21 @@ const {
   doctor,
   hardware,
 } = require("./runtime.cjs");
-const packs = require("./packs.json");
+const { packs, lookup, validateRemote, urlFor } = require("./catalog.cjs");
+const { key, inside, preferences, scan } = require("./library.cjs");
+let extra = [],
+  locations,
+  scanner;
+function getPack(arg) {
+  return typeof arg === "string"
+    ? packs.find((p) => p.file === arg)
+    : extra.find(
+        (p) =>
+          p.file === arg?.file &&
+          p.revision === arg?.revision &&
+          p.repo === arg?.repo,
+      );
+}
 const entry = path.join(__dirname, "index.html");
 // Honor explicit proxy settings for internet downloads. Keep loopback traffic local.
 if (process.env.HTTPS_PROXY || process.env.https_proxy) {
@@ -96,26 +110,58 @@ function save(file, data) {
   fs.writeFileSync(file + ".new", JSON.stringify(data), { mode: 0o600 });
   fs.renameSync(file + ".new", file);
 }
-function add(file) {
-  const model = inspect(file);
-  library.items = [model, ...library.items.filter((m) => m.file !== file)];
-  save(settings, library);
+async function rescan() {
+  scanner?.abort();
+  const current = (scanner = new AbortController());
+  const dir = locations.dir;
+  library = { ...library, dir, scanning: true };
   update();
+  try {
+    const result = await scan(locations, current.signal);
+    const remaining = await space(dir).catch(() => null);
+    if (current !== scanner) return;
+    library = result;
+    free = remaining;
+  } catch (e) {
+    if (!current.signal.aborted) throw e;
+  } finally {
+    if (current === scanner) {
+      library.scanning = false;
+      update();
+    }
+  }
+}
+async function add(files, manual) {
+  for (const file of files) inspect(file);
+  const ids = new Set(files.map(key));
+  locations.hidden = locations.hidden.filter((f) => !ids.has(key(f)));
+  if (manual)
+    for (const file of files) {
+      if (
+        !inside(locations.dir, file) &&
+        !locations.imports.some((f) => key(f) === key(file))
+      )
+        locations.imports.push(file);
+    }
+  save(settings, locations);
+  await rescan();
 }
 async function refresh() {
   if (busy) return;
   busy = true;
   try {
     device = await hardware();
-    free = await space(library.dir).catch(() => null);
+    const dir = library.dir;
+    const remaining = await space(dir).catch(() => null);
+    if (dir === library.dir) free = remaining;
     update();
   } finally {
     busy = false;
   }
 }
-function work(label, fn) {
+function work(label, fn, model = false) {
   if (task) throw new Error("Another download or check is active.");
-  if (engine.child || engine.starting)
+  if (!model && (engine.child || engine.starting))
     throw new Error(
       "Stop the server before running setup or downloading a pack.",
     );
@@ -126,7 +172,7 @@ function work(label, fn) {
     const now = Date.now();
     if (step === job?.step && now - previous < 225 && done !== total) return;
     previous = now;
-    job = { label, step, done, total };
+    job = { label, step, done, total, model };
     update();
   }
   report("Preparing");
@@ -193,18 +239,21 @@ async function run(name, arg) {
     case "cancel":
       task?.abort();
       return;
+    case "scan":
+      return rescan();
     case "directory": {
       if (task) return;
       const result = await dialog.showOpenDialog(win, {
-        title: "Choose a model download folder",
+        title: "Choose a Basalt model folder",
         properties: ["openDirectory", "createDirectory"],
       });
       if (!result.canceled && !task) {
-        library.dir = result.filePaths[0];
-        save(settings, library);
+        locations.dir = result.filePaths[0];
+        save(settings, locations);
         free = null;
-        update();
-        await refresh();
+        library = { dir: locations.dir, items: [] };
+        await rescan();
+        return true;
       }
       return;
     }
@@ -214,26 +263,48 @@ async function run(name, arg) {
         properties: ["openFile", "multiSelections"],
         filters: [{ name: "Basalt model", extensions: ["basalt"] }],
       });
-      for (const file of result.filePaths) add(file);
+      if (result.filePaths.length) await add(result.filePaths, true);
       return result.filePaths[0];
     }
+    case "lookup":
+      extra = await lookup(arg);
+      return extra;
     case "download": {
-      const spec = packs.find((item) => item.file === arg);
-      if (!spec) throw new Error("Unknown model.");
-      return work(arg, async (signal, report) => {
-        const file = await download(library.dir, spec, signal, report);
-        add(file);
-      });
+      const spec = getPack(arg);
+      if (!spec) throw Error("Select the pack again.");
+      const dir = library.dir;
+      return work(
+        spec.file,
+        async (signal, report) => {
+          try {
+            if (!packs.includes(spec)) await validateRemote(spec, signal);
+            const file = await download(
+              dir,
+              { ...spec, url: urlFor(spec) },
+              signal,
+              report,
+            );
+            await add([file], false);
+          } catch (e) {
+            await rescan();
+            throw e;
+          }
+        },
+        true,
+      );
     }
     case "forget":
       if (engine.state.file === arg && engine.child)
         throw new Error("Stop the model before removing it.");
-      library.items = library.items.filter((m) => m.file !== arg);
-      save(settings, library);
-      update();
+      if (!library.items.some((m) => m.file === arg)) return;
+      locations.imports = locations.imports.filter((f) => key(f) !== key(arg));
+      if (inside(locations.dir, arg)) locations.hidden.push(arg);
+      save(settings, locations);
+      await rescan();
       return;
     case "start": {
-      if (task) throw new Error("Wait for the current task to finish.");
+      if (task && !job?.model)
+        throw new Error("Wait for the current task to finish.");
       if (!ready) throw new Error("Set up the Basalt engine first.");
       const model = library.items.find((m) => m.file === arg.file);
       if (!model) throw new Error("Import a Basalt model first.");
@@ -256,7 +327,7 @@ async function run(name, arg) {
     case "dataFolder":
       return shell.openPath(profile);
     case "card": {
-      const pack = packs.find((p) => p.file === arg);
+      const pack = getPack(arg);
       if (pack)
         return shell.openExternal("https://huggingface.co/" + pack.repo);
       return;
@@ -279,9 +350,11 @@ async function run(name, arg) {
 }
 async function boot() {
   fs.mkdirSync(chats, { recursive: true });
-  library = fs.existsSync(settings)
+  const stored = fs.existsSync(settings)
     ? JSON.parse(fs.readFileSync(settings, "utf8"))
     : { dir: path.join(app.getPath("home"), "Basalt Models"), items: [] };
+  locations = preferences(stored);
+  library = { dir: locations.dir, items: [] };
   if (!fs.existsSync(settings)) fs.mkdirSync(library.dir, { recursive: true });
   ready = installed(root);
   engine = new Engine(root, profile, update);
@@ -341,6 +414,10 @@ async function boot() {
     engine.stop();
   });
   win.once("ready-to-show", () => win.show());
+  void rescan().catch((e) => {
+    error = e.message;
+    update();
+  });
   void refresh();
   monitor = setInterval(refresh, 3000);
   await win.loadFile(entry);

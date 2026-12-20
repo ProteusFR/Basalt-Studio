@@ -1,6 +1,12 @@
 # Verification notes
 
-## Desktop app
+## Release 1.0.1
+
+Chromium tests exercised the catalog, link lookup, live and final throughput display, and chat history. Packaged Linux Electron tests checked startup scans, switching between folders with a search active, nested files, refreshing after a rename, and the download flow from a model link to a verified file in the library. Small synthetic packs and controlled HTTP responses were used for that transfer. Tests also covered imports from 1.0.0, partial files, missing folders, split packs and the live status endpoint.
+
+All 26 real catalog headers were checked again, alongside a public Hugging Face model link. The upstream Linux scripted engine passed the chat integration test. The optional offline Windows dependency archive test was skipped. No full model weights were downloaded. Native Windows installation and real GPU throughput remain untested.
+
+## Earlier desktop tests on 1.0.0
 
 The Windows x64 executable opened in Wine 11 on an isolated Linux test display with Chromium GPU acceleration disabled. Using a cache of the three verified dependency archives, the desktop setup flow unpacked them, installed private Python 3.13 and the locked server dependencies, and displayed the hardware checks. This test computer has no NVIDIA GPU or driver. Basalt reported those failures. It found cuBLAS and the private Python environment.
 

@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Btn,
   Icon,
   IconBtn,
   Dialog,
   gib,
+  bytes,
   running,
   Artwork,
   Hardware,
@@ -46,7 +47,12 @@ export function Setup({ s, go, run, prefs }) {
           </p>
         )}
         <div className="row actions">
-          <Btn onClick={() => go("Models")} icon="models">
+          <Btn
+            onClick={() =>
+              go(s.library.items.length ? "Models" : "Download models")
+            }
+            icon="models"
+          >
             {ok ? "Open library" : "Browse models"}
           </Btn>
           <div className="grow" />
@@ -83,7 +89,7 @@ function PackIcon({ name }) {
     </div>
   );
 }
-function Folder({ s, run }) {
+function Folder({ s, run, changed }) {
   return (
     <div className="row folder">
       <Icon name="folder" size={19} />
@@ -95,9 +101,26 @@ function Folder({ s, run }) {
           {s.free == null ? "Storage unavailable" : gib(s.free) + " free"}
         </span>
       </div>
-      <Btn size="sm" disabled={!!s.job} onClick={() => run("directory")}>
+      <Btn
+        size="sm"
+        disabled={!!s.job}
+        onClick={async () => {
+          if (await run("directory")) changed?.();
+        }}
+      >
         Change folder
       </Btn>
+      {changed && (
+        <IconBtn
+          name="refresh"
+          title="Rescan model folder"
+          disabled={s.library.scanning}
+          onClick={async () => {
+            await run("scan");
+            changed();
+          }}
+        />
+      )}
       <IconBtn
         name="expand"
         title="Open models folder"
@@ -106,22 +129,57 @@ function Folder({ s, run }) {
     </div>
   );
 }
-export function Models({ s, packs, run, go, prefs, setPrefs }) {
-  const [tab, setTab] = useState(
-    s.library.items.length ? "Library" : "Discover",
-  );
+export function Models({ s, packs, run, go, prefs, setPrefs, downloads }) {
+  const tab = downloads ? "Discover" : "Library";
   const [query, search] = useState(""),
     [choice, choose] = useState(),
     [remove, forget] = useState();
+  const [link, setLink] = useState(""),
+    [remote, setRemote] = useState(null),
+    [looking, busyLookup] = useState(false);
+  const catalog = remote ?? packs;
+  const id = (p) => (remote ? p : p.file);
   const owned = (p) =>
     s.library.items.some(
-      (m) => m.name + ".basalt" === p.file && p.bytes === m.bytes,
+      (m) =>
+        (m.name + ".basalt").toLowerCase() === p.file.toLowerCase() &&
+        p.bytes === m.bytes,
     );
-  const list = (tab === "Library" ? s.library.items : packs).filter((m) =>
-    (m.name || m.file).toLowerCase().includes(query.toLowerCase()),
+  const partial = (p) => s.library.partials?.[p.file] || 0;
+  const remaining = (p) => Math.max(0, p.bytes - partial(p));
+  const tooLarge = (p) =>
+    s.free != null && remaining(p) > 0 && s.free < remaining(p) + 64 * 2 ** 20;
+  const showLibrary = () => {
+    search("");
+    if (downloads) go("Models");
+  };
+  const lastJob = useRef(null);
+  useEffect(() => {
+    if (s.job?.model) lastJob.current = s.job.label;
+    if (!s.job && lastJob.current) {
+      const file = lastJob.current;
+      lastJob.current = null;
+      if (!s.error && s.library.items.some((m) => m.name + ".basalt" === file))
+        showLibrary();
+    }
+  }, [s.job?.label]);
+  const list = (tab === "Library" ? s.library.items : catalog).filter((m) =>
+    (m.name || m.file).toLowerCase().includes(query.trim().toLowerCase()),
   );
   const active = running(s.engine),
-    busy = active || !!s.job;
+    busy = !!s.job;
+  async function lookup(event) {
+    event.preventDefault();
+    if (!link.trim() || looking) return;
+    busyLookup(true);
+    const result = await run("lookup", link.trim());
+    busyLookup(false);
+    if (result) {
+      setRemote(result);
+      search("");
+      if (result.length === 1) choose(result[0]);
+    }
+  }
   const actions = (model) =>
     model.file === s.engine.file && active ? (
       <Btn icon="stop" size="sm" onClick={() => run("stop")}>
@@ -136,7 +194,7 @@ export function Models({ s, packs, run, go, prefs, setPrefs }) {
         variant="primary"
         size="sm"
         icon="play"
-        disabled={busy}
+        disabled={active || (busy && !s.job?.model)}
         onClick={async () => {
           if ((await run("start", { file: model.file, prefs })) !== false)
             go("Chat");
@@ -150,15 +208,14 @@ export function Models({ s, packs, run, go, prefs, setPrefs }) {
       <div className="content">
         <div className="row heading">
           <div className="grow">
-            <h1>Models</h1>
+            <h1>{tab === "Library" ? "Model library" : "Download models"}</h1>
             <p>Choose a Basalt pack or use a file you already have.</p>
           </div>
           <Btn
             icon="folder-plus"
             onClick={async () => {
               if (await run("import")) {
-                setTab("Library");
-                search("");
+                showLibrary();
               }
             }}
           >
@@ -173,11 +230,12 @@ export function Models({ s, packs, run, go, prefs, setPrefs }) {
                 aria-selected={tab === t}
                 key={t}
                 onClick={() => {
-                  setTab(t);
+                  if (t === "Library") showLibrary();
+                  else go("Download models");
                   search("");
                 }}
               >
-                {t} · {i ? packs.length : s.library.items.length}
+                {t} · {i ? catalog.length : s.library.items.length}
               </button>
             ))}
           </div>
@@ -192,6 +250,61 @@ export function Models({ s, packs, run, go, prefs, setPrefs }) {
             />
           </label>
         </div>
+        <Folder s={s} run={run} changed={showLibrary} />
+        {s.library.scanning && (
+          <div className="small" role="status">
+            Scanning for Basalt packs…
+          </div>
+        )}
+        {s.library.unavailable && (
+          <div className="warning">
+            This folder is unavailable. Reconnect the drive or choose another
+            folder.
+          </div>
+        )}
+        {!!s.library.skipped && (
+          <div className="small">
+            Skipped {s.library.skipped} missing, unreadable or incomplete items.
+          </div>
+        )}
+        {tab === "Discover" && (
+          <form className="row hf" onSubmit={lookup}>
+            <Icon name="link" size={17} />
+            <input
+              className="grow"
+              aria-label="Hugging Face model link"
+              placeholder="Hugging Face link or owner/repository"
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+            />
+            {remote && (
+              <Btn
+                size="sm"
+                onClick={() => {
+                  setRemote(null);
+                  setLink("");
+                  search("");
+                }}
+              >
+                Show catalog
+              </Btn>
+            )}
+            <Btn
+              type="submit"
+              size="sm"
+              variant="primary"
+              disabled={!link.trim() || looking}
+            >
+              {looking ? "Checking…" : "Find packs"}
+            </Btn>
+          </form>
+        )}
+        {tab === "Discover" && remote && (
+          <div className="small">
+            Public .basalt files from {remote[0]?.repo}. Only download packs
+            from publishers you trust.
+          </div>
+        )}
         {tab === "Discover" && !s.ready && (
           <div className="row">
             <div className="grow small">
@@ -253,12 +366,11 @@ export function Models({ s, packs, run, go, prefs, setPrefs }) {
               <Icon name="sliders" size={15} /> GPU {prefs.gpu}
             </button>
           </div>
-        ) : (
-          <Folder s={s} run={run} />
-        )}
+        ) : null}
         {active && (
           <p className="small row">
-            Stop the running model to switch models or start a download.
+            Stop the current model before loading another. Downloads can run
+            during chat.
             <Btn size="sm" onClick={() => run("stop")}>
               Stop model
             </Btn>
@@ -272,7 +384,7 @@ export function Models({ s, packs, run, go, prefs, setPrefs }) {
               <Btn
                 onClick={() => {
                   search("");
-                  setTab("Discover");
+                  go("Download models");
                 }}
               >
                 Browse models
@@ -288,6 +400,7 @@ export function Models({ s, packs, run, go, prefs, setPrefs }) {
                     {m.name}
                   </strong>
                   <div className="small crop" title={m.file}>
+                    {m.external ? "Imported · " : ""}
                     {m.file}
                   </div>
                 </div>
@@ -320,8 +433,7 @@ export function Models({ s, packs, run, go, prefs, setPrefs }) {
                     size="sm"
                     icon="check"
                     onClick={() => {
-                      setTab("Library");
-                      search("");
+                      showLibrary();
                     }}
                   >
                     In library
@@ -333,7 +445,11 @@ export function Models({ s, packs, run, go, prefs, setPrefs }) {
                     disabled={busy}
                     onClick={() => choose(m)}
                   >
-                    Download
+                    {s.job?.label === m.file
+                      ? "In progress"
+                      : partial(m)
+                        ? "Resume"
+                        : "Download"}
                   </Btn>
                 )}
               </div>
@@ -350,13 +466,18 @@ export function Models({ s, packs, run, go, prefs, setPrefs }) {
           <Dialog title="Download model" close={() => choose(null)}>
             <h3>{choice.file}</h3>
             <p>
-              This pack needs {gib(choice.bytes)} of disk space. Check the
-              hardware requirements and license on its model card before
-              downloading.
+              {partial(choice)
+                ? bytes(partial(choice)) +
+                  " saved. " +
+                  bytes(remaining(choice)) +
+                  " remaining. "
+                : "This pack needs " + gib(choice.bytes) + " of disk space. "}
+              Check the hardware requirements and license on its model card
+              before downloading.
             </p>
             <button
               className="link row"
-              onClick={() => run("card", choice.file)}
+              onClick={() => run("card", id(choice))}
             >
               <Icon name="link" size={16} />
               {choice.repo}
@@ -379,18 +500,33 @@ export function Models({ s, packs, run, go, prefs, setPrefs }) {
                 </div>
               )}
             <Folder s={s} run={run} />
+            {tooLarge(choice) && !owned(choice) && (
+              <div className="warning">
+                Not enough free space. Choose a folder on another drive.
+              </div>
+            )}
             <div className="row actions">
               <Btn onClick={() => choose(null)}>Cancel</Btn>
               <div className="grow" />
               <Btn
                 icon="download"
+                disabled={
+                  busy ||
+                  s.library.scanning ||
+                  (!owned(choice) && tooLarge(choice))
+                }
                 variant="primary"
                 onClick={() => {
-                  run("download", choice.file);
+                  if (owned(choice)) showLibrary();
+                  else run("download", id(choice));
                   choose(null);
                 }}
               >
-                Download {gib(choice.bytes)}
+                {owned(choice)
+                  ? "In library"
+                  : partial(choice)
+                    ? "Resume download"
+                    : "Download " + gib(choice.bytes)}
               </Btn>
             </div>
           </Dialog>

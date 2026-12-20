@@ -104,7 +104,10 @@ function available(port) {
     test.listen(port, "127.0.0.1", () => test.close(ok));
   });
 }
+// Basalt attaches decode timings to the finish chunk, before the usage-only chunk.
 async function stream(response, emit) {
+  let tokensPerSecond = null;
+
   if (!response.ok) {
     const text = await response.text();
     let message = text;
@@ -128,7 +131,7 @@ async function stream(response, emit) {
     for (const line of lines) {
       if (!line.startsWith("data:")) continue;
       const value = line.slice(5).trim();
-      if (value === "[DONE]") return { usage, reason };
+      if (value === "[DONE]") return { usage, reason, tokensPerSecond };
       const data = JSON.parse(value);
       if (data.error) throw new Error(data.error.message || data.error);
       const choice = data.choices?.[0];
@@ -139,6 +142,8 @@ async function stream(response, emit) {
         });
       if (choice?.finish_reason) reason = choice.finish_reason;
       if (data.usage) usage = data.usage;
+      const rate = data.timings?.predicted_per_second;
+      if (Number.isFinite(rate) && rate > 0) tokensPerSecond = rate;
     }
   }
   throw new Error("The reply stream ended unexpectedly.");
@@ -303,6 +308,36 @@ class Engine {
     )
       body.reasoning_effort = effort;
     const controller = (this.request = new AbortController());
+    const live = new AbortController();
+    // /status reports the combined generation speed of the local engine.
+    let timer;
+    const sample = async () => {
+      try {
+        const res = await fetch(this.url + "/status", {
+          headers: this.headers,
+          signal: AbortSignal.any([
+            live.signal,
+            controller.signal,
+            AbortSignal.timeout(1400),
+          ]),
+          redirect: "error",
+        });
+        if (res.ok) {
+          const status = await res.json();
+          if (!live.signal.aborted && !controller.signal.aborted)
+            emit({
+              text: "",
+              thinking: "",
+              liveRate:
+                status.busy && Number.isFinite(status.tokens_per_s)
+                  ? status.tokens_per_s
+                  : null,
+            });
+        }
+      } catch {} // Telemetry must never interrupt a reply.
+      if (!live.signal.aborted && !controller.signal.aborted)
+        timer = setTimeout(sample, 550);
+    };
     try {
       const res = await fetch(this.url + "/v1/chat/completions", {
         method: "POST",
@@ -311,11 +346,14 @@ class Engine {
         signal: controller.signal,
         redirect: "error",
       });
+      if (res.ok) timer = setTimeout(sample, 400);
       return await stream(res, emit);
     } catch (e) {
       if (controller.signal.aborted) return { reason: "stopped" };
       throw e;
     } finally {
+      clearTimeout(timer);
+      live.abort();
       this.request = null;
     }
   }

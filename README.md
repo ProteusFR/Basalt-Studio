@@ -1,11 +1,18 @@
-# Basalt Studio 1.0.0
+# Basalt Studio 1.0.1
 
 A Windows x64 desktop app for local inference with Basalt 0.10.0. This independent project adapts Strata’s React interface, sidebar, controls, icons, setup illustration and monitoring charts. It uses Electron and a purpose-built Basalt host. The focus is model management, chat, diagnostics and the local API. Strata’s task automation, coding agents, remote access and tools are outside this build.
+
+## New in 1.0.1
+
+- Close Studio and run the new installer to update. The engine, chat history and preferences use the same locations as 1.0.0.
+- Chat shows live engine speed in tokens per second. Completed replies show Basalt’s reported decode speed. When only token counts are available, “overall” includes the time spent processing the prompt.
+- Choose **Models → Change folder**. Studio rescans the folder and subfolders at startup and when you switch folders. Use the refresh button after adding files outside Studio. External imports stay listed as Imported. When upgrading, old entries outside the last selected folder count as imports. Removing an entry hides it until you import it again.
+- Choose **Download models** to browse the catalog or paste a public Hugging Face model link and select **Find packs**. You can also enter an owner/repository name. Link downloads support single-file .basalt packs at the repository root with a published SHA-256 checksum. Confirm the size and destination to start. Downloaded packs appear in the library automatically.
 
 ## Install
 
 1. Use Windows 10 or 11 x64 with an NVIDIA Blackwell GPU reporting compute capability 12.0, a current NVIDIA driver from branch 580 or newer, and enough VRAM and RAM for the chosen pack. Basalt's minimum Windows version is 10 1903. An RTX 50-series desktop card is an example of this GPU generation. AMD, Intel, older NVIDIA GPUs and CPU-only systems cannot run this engine.
-2. Run **Basalt-Studio-1.0.0-Setup.exe**. It installs for your account and creates Start menu and desktop shortcuts. Alternatively, extract the entire app ZIP and run **Basalt Studio.exe** inside the extracted folder. Keep the adjacent files together. Both builds are unsigned. Windows may show an unknown-publisher warning.
+2. Run **Basalt-Studio-1.0.1-Setup.exe**. It installs for your account and creates Start menu and desktop shortcuts. Alternatively, extract the entire app ZIP and run **Basalt Studio.exe** inside the extracted folder. Keep the adjacent files together. Both builds are unsigned. Windows may show an unknown-publisher warning.
 3. Open Studio and choose **Install engine**. Allow about 600 MB of downloads and 2 GiB free for setup. Studio installs Basalt, CUDA 13 cuBLAS and uv locally, then uv sets up Python 3.13 and Basalt’s locked packages. No separate developer tools, CUDA toolkit or Python installation is needed. The NVIDIA graphics driver must already be installed. The app shows Basalt’s diagnostics after setup.
 4. Choose **Models → Import .basalt** or use **Models → Discover**. Check the model card and hardware requirements before choosing Download. The smallest listed pack uses about 13.4 GiB on disk. A pack’s file size does not tell you how much memory it needs. With a split pack, put every part in the same folder and import part 01. Strata packs and raw GGUF files require separate conversion to a Basalt pack.
 5. In **Library**, start with an 8K context, automatic KV cache and Vision off. Click **Load** and wait for the status to change to Ready. Press Enter to send a message or Shift+Enter for a line break. Use New chat or Ctrl+N for another conversation. Search with Ctrl+F.
@@ -13,7 +20,7 @@ A Windows x64 desktop app for local inference with Basalt 0.10.0. This independe
 ## Local data and the server
 
 - Studio listens only on 127.0.0.1. While a model runs, **Monitor** shows the OpenAI API URL and lets you copy a fresh session key. Use the model ID `basalt`. The default base URL is `http://127.0.0.1:8080/v1`. Basalt also provides its native Anthropic endpoint. Keep the key private. Stop the model to end the session.
-- The model folder defaults to `%USERPROFILE%\Basalt Models`. Change it under Discover. Existing files stay where they are. Paused downloads resume by choosing the same pack and folder again. A server that does not honor ranges may restart a transfer. The app verifies the full SHA-256 digest before making a download available. Local imports check the pack header, length and split parts. Import only files you trust.
+- The model folder defaults to `%USERPROFILE%\Basalt Models`. Change it under Models or Download models. Existing files stay where they are. Paused downloads resume by choosing the same pack and folder again. A server that does not honor ranges may restart a transfer. The app verifies the full SHA-256 digest before making a download available. Local imports check the pack header, length and split parts. Import only files you trust.
 - Settings, runtime files, the current server configuration and chats live in `%LOCALAPPDATA%\Basalt Studio`. Chats and attached images are saved as plain JSON on this PC. Select the trash icon by a chat to delete it. Removing a library entry leaves the model on disk.
 - At installation and model download time Studio contacts package hosts including GitHub, NVIDIA, PyPI and Hugging Face. Internet is required for these steps. No hosted inference service or account is required.
 - To remove the desktop program, use Windows Installed apps or delete the extracted ZIP folder. Model files, runtime and chats stay on disk. To reclaim that space, back up anything you want to keep, close Studio and remove the relevant data folders separately.

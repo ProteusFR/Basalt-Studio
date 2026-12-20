@@ -60,6 +60,10 @@ try {
               checks: [{ status: "ok", message: "Setup complete" }],
             };
             break;
+          case "lookup":
+            return {
+              data: [{ ...packs[0], file: "Sample.basalt", repo: arg }],
+            };
           case "import":
             state.library.items = [
               {
@@ -89,8 +93,14 @@ try {
                 thinking: "Sample reasoning.",
               },
             });
+            window.listener({ delta: { liveRate: 44.2 } });
+            await new Promise((resolve) => (window.finishReply = resolve));
             return {
-              data: { reason: "stop", usage: { completion_tokens: 13 } },
+              data: {
+                reason: "stop",
+                tokensPerSecond: 32.56,
+                usage: { completion_tokens: 13 },
+              },
             };
           case "save":
             history.set(arg.id, arg);
@@ -138,6 +148,14 @@ try {
   await click("Download");
   await page.getByRole("dialog").waitFor();
   await click("Cancel");
+  await click("Models");
+  await click("Download models");
+  await page.getByLabel("Hugging Face model link").fill("demo/model");
+  await click("Find packs");
+  await page.getByRole("dialog").getByText("Sample.basalt").waitFor();
+  await click("Cancel");
+  await click("Show catalog");
+  assert.equal(await page.locator(".pack").count(), 26);
   await click("Import .basalt");
   await click("Load");
   await page
@@ -145,11 +163,16 @@ try {
     .fill("Explain this function");
   await click("Send");
   await page.getByText("Test reply", { exact: true }).waitFor();
+  await page.getByText("Live · 44.2 tok/s").waitFor();
+  await page.evaluate(() => window.finishReply());
+  await page.getByText("32.6 tok/s").waitFor();
+  assert.equal(await page.locator(".speed").count(), 1);
   await page.setViewportSize({ width: 1280, height: 820 });
   await shot("chat");
   await click("New chat");
   await click("Explain this function");
   await page.getByText("Test reply", { exact: true }).waitFor();
+  await page.getByText("32.6 tok/s").waitFor();
   await click("Monitor");
   await click("Switch theme");
   await shot("monitor");

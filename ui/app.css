@@ -877,3 +877,35 @@ article {
   font-size: 13px;
   font-weight: 550;
 }
+.speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--st-accent-text);
+  margin-right: 6px;
+}
+.hf {
+  padding: 7px 8px 7px 15px;
+  border-radius: 14px;
+  border: 1px solid var(--st-line);
+  background: var(--st-surface);
+  color: var(--st-ink-muted);
+}
+.hf input {
+  border: none;
+  background: none;
+  padding: 6px;
+  color: var(--st-ink);
+  font-size: 13px;
+}
+.hf input:focus {
+  outline: 0;
+}
+.hf:focus-within {
+  border-color: var(--st-focus);
+}
+.meta {
+  flex-wrap: wrap;
+}

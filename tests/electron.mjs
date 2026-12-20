@@ -1,9 +1,21 @@
+import { createHash } from "node:crypto";
 import { _electron } from "playwright-core";
 import { resolve } from "node:path";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { createPackage } from "@electron/asar";
 const home = fs.mkdtempSync(resolve(".cache/desktop-"));
+const initial = resolve(home, "Basalt Models"),
+  second = resolve(home, "other"),
+  nested = resolve(second, "nested");
+const model = Buffer.alloc(65536);
+model.write("BASALTMF");
+model.writeUInt32LE(2, 8);
+model.writeBigUInt64LE(65536n, 16);
+fs.mkdirSync(initial);
+fs.mkdirSync(nested, { recursive: true });
+fs.writeFileSync(resolve(initial, "Local.basalt"), model);
+fs.writeFileSync(resolve(nested, "Nested.basalt"), model);
 const asar = resolve(home, "app.asar");
 await createPackage("dist", asar);
 const app = await _electron.launch({
@@ -29,8 +41,98 @@ try {
     .waitFor({ timeout: 6000 });
   assert.equal(await page.evaluate(() => window.require), undefined);
   await page.getByText("Browse models", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Download models", exact: true })
+    .click();
   assert.equal(await page.locator(".pack").count(), 26);
   await page.screenshot({ path: ".cache/electron.png" });
+  page.setDefaultTimeout(5000);
+  const chooseFolder = async (dir) => {
+    await app.evaluate(({ dialog }, dir) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [dir],
+      });
+    }, dir);
+    await page.getByRole("button", { name: "Change folder" }).click();
+  };
+  await page.getByRole("button", { name: "Models", exact: true }).click();
+  const names = () => page.locator(".pack strong").allTextContents();
+  await page.getByText("Local", { exact: true }).waitFor();
+  await page.getByLabel("Find models").fill("Local");
+  await chooseFolder(second);
+  await page.getByText("Nested", { exact: true }).waitFor();
+  assert.deepEqual(await names(), ["Nested"]);
+  assert.equal(
+    JSON.parse(fs.readFileSync(resolve(home, "Basalt Studio", "library.json")))
+      .dir,
+    second,
+  );
+  fs.renameSync(
+    resolve(nested, "Nested.basalt"),
+    resolve(second, "Updated.basalt"),
+  );
+  await page.getByLabel("Rescan model folder").click();
+  await page.getByText("Updated", { exact: true }).waitFor();
+  assert.deepEqual(await names(), ["Updated"]);
+  await chooseFolder(initial);
+  await page.getByText("Local", { exact: true }).waitFor();
+  assert.deepEqual(await names(), ["Local"]);
+  // Substitute just the remote HTTP responses. The IPC bridge, range check,
+  // file transfer, SHA-256 verification and folder rescan all run in Studio.
+  await app.evaluate((_, hash) => {
+    const revision = "f".repeat(40);
+    globalThis.fetch = async (url, options) => {
+      if (url === "https://huggingface.co/api/models/demo/model?blobs=true")
+        return Response.json({
+          sha: revision,
+          siblings: [
+            {
+              rfilename: "Downloaded.basalt",
+              size: 65536,
+              lfs: { sha256: hash },
+            },
+          ],
+        });
+      if (
+        url !==
+        "https://huggingface.co/demo/model/resolve/" +
+          revision +
+          "/Downloaded.basalt"
+      )
+        throw Error("Unexpected URL");
+      const file = Buffer.alloc(65536);
+      file.write("BASALTMF");
+      file.writeUInt32LE(2, 8);
+      file.writeBigUInt64LE(65536n, 16);
+      if (options.headers.Range === "bytes=0-63")
+        return new Response(file.subarray(0, 64), {
+          status: 206,
+          headers: {
+            "Content-Length": "64",
+            "Content-Range": "bytes 0-63/65536",
+          },
+        });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      return new Response(file);
+    };
+  }, createHash("sha256").update(model).digest("hex"));
+  await page
+    .getByRole("button", { name: "Download models", exact: true })
+    .click();
+  await page.getByLabel("Hugging Face model link").fill("demo/model");
+  await page.getByRole("button", { name: "Find packs" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Download / })
+    .click();
+  await page.getByRole("heading", { name: "Model library" }).waitFor();
+  await page.getByText("Downloaded", { exact: true }).waitFor();
+  assert.deepEqual(await names(), ["Downloaded", "Local"]);
+  assert.deepEqual(
+    fs.readFileSync(resolve(initial, "Downloaded.basalt")),
+    model,
+  );
   const result = await page.evaluate(async () => {
     const chat = {
       id: crypto.randomUUID(),

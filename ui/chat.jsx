@@ -69,6 +69,28 @@ function Message({ m, notice, retry }) {
           : m.reason === "stopped"
             ? "Stopped"
             : ""}
+        {m.pending && m.liveRate > 0 && (
+          <span
+            className="speed"
+            title="Current generation speed across the local engine"
+          >
+            <Icon name="activity" size={14} />
+            Live · {m.liveRate.toFixed(1)} tok/s
+          </span>
+        )}
+        {!m.pending && m.tokensPerSecond > 0 && (
+          <span
+            className="speed"
+            title={
+              m.average
+                ? "Average output per second including prompt processing"
+                : "Decode speed reported by Basalt for this reply"
+            }
+          >
+            <Icon name="activity" size={14} />
+            {m.tokensPerSecond.toFixed(1)} tok/s{m.average ? " overall" : ""}
+          </span>
+        )}
         {m.usage && (
           <span>
             {m.usage.completion_tokens} output tokens · {m.seconds}s
@@ -162,8 +184,9 @@ export function Chat({
     const start = performance.now();
     let frame;
     incoming.current = (delta) => {
-      answer.text += delta.text;
-      answer.thinking += delta.thinking;
+      if ("liveRate" in delta) answer.liveRate = delta.liveRate;
+      answer.text += delta.text || "";
+      answer.thinking += delta.thinking || "";
       if (!frame)
         frame = requestAnimationFrame(() => {
           render();
@@ -188,7 +211,17 @@ export function Chat({
       cancelAnimationFrame(frame);
       incoming.current = null;
       answer.pending = false;
-      answer.seconds = ((performance.now() - start) / 1000).toFixed(1);
+      delete answer.liveRate;
+      const elapsed = (performance.now() - start) / 1000;
+      answer.seconds = elapsed.toFixed(1);
+      if (
+        !answer.tokensPerSecond &&
+        answer.usage?.completion_tokens > 0 &&
+        elapsed >= 0.1
+      ) {
+        answer.tokensPerSecond = answer.usage.completion_tokens / elapsed;
+        answer.average = true;
+      }
       render();
       setStreaming(false);
       saving({ ...next, messages: [...previous, answer] });

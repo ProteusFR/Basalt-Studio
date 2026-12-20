@@ -16,7 +16,15 @@ export const phases = {
   reconnecting: "Reconnecting",
 };
 export const activeModel = (s) =>
-  s.library.items.find((m) => m.file === s.engine.file);
+  s.library.items.find((m) => m.file === s.engine.file) ??
+  (s.engine.file
+    ? {
+        name: s.engine.file
+          .split(/[\\/]/)
+          .pop()
+          .replace(/\.basalt$/i, ""),
+      }
+    : null);
 export function Dialog({ title, close, children }) {
   const ref = useRef(null);
   useEffect(() => {

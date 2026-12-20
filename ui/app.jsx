@@ -36,6 +36,7 @@ const defaults = {
 };
 const pages = [
   ["Models", "models"],
+  ["Download models", "download"],
   ["Monitor", "activity"],
   ["Settings", "settings"],
 ];
@@ -338,7 +339,7 @@ function App() {
               ? chat.title || "New chat"
               : page === "Setup"
                 ? "Get started"
-                : page === "Models"
+                : page === "Models" || page === "Download models"
                   ? "Model manager"
                   : page === "Monitor"
                     ? "System activity"
@@ -395,7 +396,14 @@ function App() {
           </div>
         )}
         {page === "Setup" && <Setup {...shared} />}
-        {page === "Models" && <Models {...shared} packs={packs} />}
+        {(page === "Models" || page === "Download models") && (
+          <Models
+            key={page}
+            downloads={page === "Download models"}
+            {...shared}
+            packs={packs}
+          />
+        )}
         {page === "Settings" && <Settings {...shared} />}
         {page === "Monitor" && <Monitor {...shared} samples={samples} />}
         <Chat

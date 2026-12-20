@@ -232,3 +232,148 @@ test(
       assert.ok(fs.existsSync(path.join(dir, file)), file);
   },
 );
+
+test("folder scans replace stale entries, retain external imports and group split packs", async (t) => {
+  const { scan, preferences } = require("../desktop/library.cjs");
+  const a = tmp(t),
+    b = tmp(t);
+  const local = path.join(a, "first.basalt"),
+    nested = path.join(b, "sub");
+  const external = path.join(tmp(t), "imported.basalt");
+  fs.mkdirSync(nested);
+  for (const file of [local, external]) fs.writeFileSync(file, model());
+  const prefs = preferences({
+    dir: a,
+    items: [{ file: local }, { file: external }],
+  });
+  assert.deepEqual(prefs.imports, [external]);
+  assert.deepEqual(
+    (await scan(prefs)).items.map((m) => m.name),
+    ["first", "imported"],
+  );
+  fs.writeFileSync(path.join(nested, "split-01.basalt"), model(0, 1));
+  fs.writeFileSync(path.join(b, "broken.basalt"), "bad");
+  fs.writeFileSync(path.join(b, "download.basalt.part"), "half");
+  prefs.dir = b;
+  const before = await scan(prefs);
+  assert.deepEqual(
+    before.items.map((m) => m.file),
+    [external],
+  );
+  assert.equal(before.skipped, 2);
+  assert.equal(before.partials["download.basalt"], 4);
+  fs.writeFileSync(path.join(nested, "split-02.basalt"), model(1));
+  const result = await scan(prefs);
+  assert.deepEqual(
+    result.items.map((m) => [m.name, m.external, m.parts]),
+    [
+      ["split-01", false, 2],
+      ["imported", true, 1],
+    ],
+  );
+  prefs.hidden.push(result.items[0].file);
+  assert.equal((await scan(prefs)).items.length, 1);
+  prefs.dir = a;
+  fs.unlinkSync(local);
+  assert.deepEqual(
+    (await scan(prefs)).items.map((m) => m.file),
+    [external],
+  );
+  prefs.dir = path.dirname(external);
+  assert.deepEqual(
+    (await scan(prefs)).items.map((m) => m.external),
+    [false],
+  );
+  prefs.dir = path.join(a, "missing");
+  assert.equal((await scan(prefs)).unavailable, true);
+  await assert.rejects(scan(prefs, AbortSignal.abort()), {
+    name: "AbortError",
+  });
+});
+test("public links resolve to pinned, safe single-file download targets", () => {
+  const { parseRepo, selectPacks, urlFor } = require("../desktop/catalog.cjs");
+  const target = parseRepo(
+    "https://huggingface.co/example/model/blob/main/Model.basalt?download=1",
+  );
+  assert.deepEqual(target, {
+    repo: "example/model",
+    rev: "main",
+    selected: "Model.basalt",
+  });
+  const data = {
+    sha: "1".repeat(40),
+    siblings: [
+      "Model.basalt",
+      "notes.md",
+      "../evil.basalt",
+      "nested/test.basalt",
+      "CON.basalt",
+      "backup.basalt",
+    ].map((rfilename) => ({
+      rfilename,
+      size: 65536,
+      lfs: { sha256: "2".repeat(64) },
+    })),
+  };
+  data.siblings.push({ rfilename: "unverified.basalt", size: 65536 });
+  const packs = selectPacks(target, data);
+  assert.equal(packs.length, 1);
+  assert.equal(
+    urlFor(packs[0]),
+    "https://huggingface.co/example/model/resolve/" +
+      data.sha +
+      "/Model.basalt",
+  );
+  assert.equal(selectPacks(parseRepo("example/model"), data).length, 2);
+  for (const invalid of [
+    "https://huggingface.co.example.org/o/r",
+    "http://huggingface.co/o/r",
+    "../repo",
+    "https://example@huggingface.co/o/r",
+  ])
+    assert.throws(() => parseRepo(invalid));
+});
+test(
+  "chat shows live engine throughput and keeps per-reply timing across final usage",
+  { timeout: 5000 },
+  async (t) => {
+    let streamResponse,
+      statusHits = 0;
+    const server = http.createServer((req, res) => {
+      if (req.url === "/status") {
+        statusHits++;
+        res.end(JSON.stringify({ busy: true, tokens_per_s: 36.4 }));
+      } else {
+        streamResponse = res;
+        res.write('data: {"choices":[{"delta":{"content":"hi"}}]}\n\n');
+      }
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const engine = new Engine("", "", () => {});
+    engine.set({ phase: "ready", port: server.address().port });
+    const chunks = [];
+    const result = await engine.chat(
+      { messages: [{ role: "user", content: "hello" }], maxTokens: 50 },
+      (d) => {
+        chunks.push(d);
+        if (d.liveRate)
+          streamResponse.end(
+            'data: {"choices":[{"finish_reason":"stop"}],"timings":{"predicted_per_second":31.29}}\n\ndata: {"usage":{"completion_tokens":2}}\n\ndata: [DONE]\n\n',
+          );
+      },
+    );
+    assert.equal(chunks.map((x) => x.text).join(""), "hi");
+    assert.equal(chunks.at(-1).liveRate, 36.4);
+    assert.deepEqual(result, {
+      reason: "stop",
+      tokensPerSecond: 31.29,
+      usage: { completion_tokens: 2 },
+    });
+    await wait(600);
+    assert.equal(statusHits, 1);
+  },
+);
