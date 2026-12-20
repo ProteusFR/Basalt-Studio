@@ -86,7 +86,7 @@ For the scripted user interface tests run `npm run test:ui` with CHROMIUM set to
 ## Contributors
 
 - **ProteusFR** directed the project and tested Basalt Studio on Windows.
-- **[OpenAI Codex](https://openai.com/codex/)** helped implement the desktop app, integrate Basalt, write tests and package Windows releases.
+- **[OpenAI Codex](https://github.com/codex)** helped implement the desktop app, integrate Basalt, write tests and package Windows releases.
 
 ## Credits and licenses
 
