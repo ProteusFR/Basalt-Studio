@@ -17,6 +17,17 @@
 
 RTX 30 and 40 series, AMD, Intel and CPU-only systems cannot run this engine. Check the model card for RAM and VRAM requirements.
 
+## Inside Studio
+
+![Local chat with a JavaScript example and generation speed](docs/screenshots/chat.png)
+
+| Find and configure models | Run a local server |
+| --- | --- |
+| [![Download catalog](docs/screenshots/list.png)](docs/screenshots/list.png) | [![Monitor with two API models](docs/screenshots/monitor.png)](docs/screenshots/monitor.png) |
+| [![Library with context and RAM controls](docs/screenshots/library.png)](docs/screenshots/library.png) | [![API defaults](docs/screenshots/defaults.png)](docs/screenshots/defaults.png) |
+
+These screenshots use sample conversations and simulated hardware readings. Click a thumbnail to enlarge it.
+
 ## How it works
 
 [Basalt](https://github.com/jesdga95/basalt) is the inference engine that runs the models and generates replies. Studio uses Basalt 0.10.0, optimized for NVIDIA Blackwell GPUs. It supports quantized models, which use less memory, and can offload parts of supported models to system RAM when they don’t fit entirely in GPU memory.
