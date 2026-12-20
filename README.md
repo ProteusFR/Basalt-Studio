@@ -10,7 +10,7 @@ Basalt Studio runs on Windows 10 or 11 x64 and requires an NVIDIA Blackwell GPU 
 
 ### Adjustable RAM guard
 
-Open **Models → Library → RAM guard** and enter the system RAM to keep free in MiB. The default is **2048**. Choose **Refresh API** after active requests finish, or start the API as usual. The value is saved and applies to all served models.
+Hover over **RAM guard** or focus the field to see how the threshold works. Open **Models → Library → RAM guard** and enter the system RAM to keep free in MiB. The default is **2048**. Choose **Refresh API** after active requests finish, or start the API as usual. The value is saved and applies to all served models.
 
 For example, with 1506 MiB free, a 1024 MiB guard would be below the available memory. Lowering the threshold leaves less headroom for Windows and may cause slowdowns. **0 disables protection** and can cause the computer to freeze under memory pressure. Use **Reset to 2048 MiB** to restore the default.
 

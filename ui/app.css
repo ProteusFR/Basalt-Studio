@@ -464,6 +464,33 @@ input:disabled {
   font-size: 13px;
   font-weight: 550;
 }
+.guardSetting {
+  position: relative;
+}
+.guardLabel {
+  cursor: help;
+  text-decoration: underline dotted var(--st-ink-muted);
+  text-underline-offset: 4px;
+}
+.guardSetting [role="tooltip"] {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  width: 320px;
+  padding: 12px 15px;
+  border-radius: 12px;
+  background: var(--st-ink);
+  color: var(--st-surface);
+  font-weight: 400;
+  line-height: 1.5;
+  box-shadow: var(--st-sh-card);
+  visibility: hidden;
+}
+.guardSetting:is(:hover, :focus-within) [role="tooltip"] {
+  visibility: visible;
+}
 .launch .ramGuard {
   width: 76px;
   height: 34px;

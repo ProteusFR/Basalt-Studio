@@ -131,6 +131,17 @@ try {
   const kv = page.getByLabel("KV cache", { exact: true });
   const guard = page.getByLabel("RAM guard (MiB)");
   assert.equal(await guard.inputValue(), "2048");
+  const help = page.getByRole("tooltip");
+  await page.getByText("RAM guard", { exact: true }).hover();
+  await help.waitFor();
+  assert.match(await help.innerText(), /stop a request/);
+  await ctx.hover();
+  await help.waitFor({ state: "hidden" });
+  await guard.focus();
+  await help.waitFor();
+  await page.screenshot({ path: ".cache/guardHelp.png" });
+  await guard.press("Escape");
+  await help.waitFor({ state: "hidden" });
   await guard.fill("0");
   await page.getByText(/RAM guard disabled/).waitFor();
   await click("Reset to 2048 MiB");

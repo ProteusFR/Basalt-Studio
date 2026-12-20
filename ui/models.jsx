@@ -196,6 +196,7 @@ export function Models({
   const { applied, refreshing } = s.engine;
   const { context, kv, vision } = prefs;
   const ramGuard = prefs.ramGuard ?? 2048;
+  const [hideGuardHelp, setHideGuardHelp] = useState(false);
   const dirty =
     active &&
     applied &&
@@ -422,11 +423,19 @@ export function Models({
                 ))}
               </select>
             </label>
-            <label title="System RAM to keep free for Windows. Default 2048 MiB. Set 0 to disable the guard.">
-              RAM guard
+            <label
+              className="guardSetting"
+              onMouseEnter={() => setHideGuardHelp(false)}
+              onFocus={() => setHideGuardHelp(false)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setHideGuardHelp(true);
+              }}
+            >
+              <span className="guardLabel">RAM guard</span>
               <input
                 className="st-input ramGuard"
                 aria-label="RAM guard (MiB)"
+                aria-describedby="ramGuardHelp"
                 inputMode="numeric"
                 placeholder="2048"
                 disabled={!!refreshing}
@@ -441,6 +450,12 @@ export function Models({
                 }}
               />
               MiB
+              <span role="tooltip" id="ramGuardHelp" hidden={hideGuardHelp}>
+                How much system RAM Basalt tries to keep free for Windows and
+                other apps. If free RAM falls below this value, Basalt can warn
+                you or stop a request. Lower values leave less room for Windows.
+                The default is 2048 MiB. Set 0 to disable the guard.
+              </span>
             </label>
             <label>
               <input

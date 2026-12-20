@@ -2,7 +2,7 @@
 
 ## Release 1.0.5
 
-Basalt 0.10.0 accepted two-model configs with 0, 1024, 2048 and 3072 MiB RAM guards. The Electron router test verified the default, disabled warning, reset, undo and a guard-only refresh to 1024 MiB. Both model entries retained the value through further refreshes and an external model switch. The planner test checked explicit zero forwarding. The Linux suite passed 19 tests with the Windows archive test skipped. Chromium UI journeys passed. These checks use scripted engines and do not simulate physical memory pressure on Windows.
+Basalt 0.10.0 accepted two-model configs with 0, 1024, 2048 and 3072 MiB RAM guards. The Electron router test verified the tooltip on hover and keyboard focus, Escape dismissal, the default, disabled warning, reset, undo and a guard-only refresh to 1024 MiB. Both model entries retained the value through further refreshes and an external model switch. The planner test checked explicit zero forwarding. The Linux suite passed 19 tests with the Windows archive test skipped. Chromium UI journeys passed. These checks use scripted engines and do not simulate physical memory pressure on Windows.
 
 ## Release 1.0.4
 
