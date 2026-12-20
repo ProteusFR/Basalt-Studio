@@ -75,7 +75,7 @@ function contextFor(memory) {
   );
   return 2 ** Math.floor(Math.log2(ceiling));
 }
-async function autoContext(root, model, signal, log) {
+async function plan(root, model, signal) {
   const args = [
     "--model",
     model.model,
@@ -89,14 +89,22 @@ async function autoContext(root, model, signal, log) {
   if (model.vision) args.push("--vision");
   if (model["ram-reserve-mib"] != null)
     args.push("--ram-reserve-mib", String(model["ram-reserve-mib"]));
+  if (model["max-context"])
+    args.push("--max-context", String(model["max-context"]));
+  const { stdout } = await execute(bin(root), args, {
+    ...childOptions(root),
+    timeout: 30000,
+    signal,
+  });
+  const data = JSON.parse(stdout);
+  if (!data.memory)
+    throw Error(data.memory_reason || "Basalt returned no memory estimate.");
+  return data.memory;
+}
+async function autoContext(root, model, signal, log) {
   let memory;
   try {
-    const { stdout } = await execute(bin(root), args, {
-      ...childOptions(root),
-      timeout: 30000,
-      signal,
-    });
-    memory = JSON.parse(stdout).memory;
+    memory = await plan(root, model, signal);
   } catch (e) {
     signal.throwIfAborted();
     log("GPU plan unavailable. " + e.message.slice(0, 200));
@@ -128,6 +136,7 @@ module.exports = {
   apiDefaults,
   aliases,
   autoContext,
+  plan,
   contextFor,
   persistentKey,
 };

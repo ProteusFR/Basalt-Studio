@@ -1034,3 +1034,24 @@ select.modelpick {
     min-width: 220px;
   }
 }
+.fitPanel,
+.fitReport {
+  display: grid;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+}
+.fitReport {
+  background: var(--st-surface);
+  border: 1px solid var(--st-line);
+  border-radius: 12px;
+  padding: 14px;
+}
+.fitPanel [role="alert"] {
+  color: var(--st-danger);
+  max-height: 110px;
+  overflow: auto;
+}

@@ -1,3 +1,4 @@
+import { ModelPlan } from "./plan";
 import { useState, useEffect, useRef } from "react";
 import {
   Btn,
@@ -633,6 +634,10 @@ export function Models({
                     API
                   </label>
                 )}
+                <ModelPlan
+                  {...{ s, run, prefs, setPrefs, active, notice }}
+                  model={m}
+                />
                 {actions(m)}
                 <IconBtn
                   name="trash"

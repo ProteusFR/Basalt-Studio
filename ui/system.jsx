@@ -63,6 +63,26 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
         </section>
         <section className="st-card">
           <h2>Local server</h2>
+          <label className="formrow">
+            <div>
+              <strong>Unload idle models</strong>
+              <p>
+                Free GPU memory after inactivity. The API stays available.
+                Applies on next start.
+              </p>
+            </div>
+            <select
+              disabled={disabled}
+              value={prefs.idleMinutes ?? 0}
+              onChange={(e) => setPrefs({ idleMinutes: +e.target.value })}
+            >
+              {[0, 1, 5, 10, 15, 30, 60, 120].map((n) => (
+                <option key={n} value={n}>
+                  {n ? n + " min" : "Never"}
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="formrow">
             <div>
               <strong>GPU IDs</strong>

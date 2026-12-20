@@ -101,7 +101,22 @@ function config(file, prefs, additional = []) {
   const files = [...new Set(lazy ? additional : [file, ...additional])];
   if (!files.length) throw Error("Check at least one API model in Models.");
   const ids = aliases(files);
-  const models = files.map((f, i) => ({ ...model, model: f, alias: ids[i] }));
+  const idle = validInt(prefs.idleMinutes ?? 0, 0, 1440, "idle minutes");
+  if (idle) model["idle-unload"] = idle * 60;
+  const models = files.map((f, i) => {
+    const p = prefs.profiles?.[f];
+    if (!p) return { ...model, model: f, alias: ids[i] };
+    const custom = config(f, {
+      ...prefs,
+      profiles: null,
+      context: p.context,
+      kv: p.kv,
+      ramGuard: p.ramGuard,
+      apiDefaults: p.apiDefaults,
+      vision: false,
+    }).models[0];
+    return { ...custom, alias: ids[i] };
+  });
   if (vision) models[0].vision = "dynamic";
   return {
     version: 2,
@@ -259,8 +274,9 @@ class Engine {
           this.state.models.find((m) => m.id === resume.chatId)?.file ?? null;
       }
       this.onChange();
-      if (prefs.context === "auto") {
+      if (cfg.models.some((m) => !m["max-context"])) {
         for (const model of cfg.models) {
+          if (model["max-context"]) continue;
           controller.signal.throwIfAborted();
           model["max-context"] = await autoContext(
             this.root,

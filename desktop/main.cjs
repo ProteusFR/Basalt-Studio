@@ -307,6 +307,21 @@ async function run(name, arg) {
       save(settings, locations);
       await rescan();
       return;
+    case "estimate": {
+      const file = library.items.find((m) => m.file === arg.file)?.file;
+      if (!file || !ready || (task && !job?.model))
+        throw Error("Install Basalt and select a local pack first.");
+      const pack = inspect(file);
+      const model = require("./engine.cjs").config(file, arg.prefs).models[0];
+      const { plan, contextFor } = require("./api.cjs");
+      const signal = AbortSignal.timeout(60000);
+      let memory = await plan(root, model, signal);
+      if (!model["max-context"]) {
+        model["max-context"] = contextFor(memory) ?? 8192;
+        memory = await plan(root, model, signal);
+      }
+      return { memory, parts: pack.parts, guard: model["ram-reserve-mib"] };
+    }
     case "startApi":
     case "start": {
       if (task && !job?.model)
