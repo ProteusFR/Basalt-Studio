@@ -1,0 +1,20 @@
+Basalt Studio 1.0.0
+
+This independent application adapts the app shell, navigation, controls,
+icons, onboarding illustration and monitoring charts from Niko1221/Strata
+at 1503ce9f3b2b175c7b1feb74c1f2dd5cf58656e2 (MIT, see Strata.txt).
+Source https://github.com/Niko1221/Strata
+
+The engine comes from jesdga95/basalt v0.10.0, commit
+a4cfc94f798402d9895a55a68fdd3fafcc6ec429 (MIT, see Basalt.txt).
+Source https://github.com/jesdga95/basalt
+The catalog uses the public repositories linked from the Basalt model
+guides. Each model retains its own terms. Check the linked model card.
+
+First-run downloads have separate terms. The Basalt archive includes its
+LICENSE and THIRD_PARTY_LICENSES. The cuBLAS and uv licenses are extracted
+with their runtime files. NVIDIA CUDA terms are available at
+https://docs.nvidia.com/cuda/eula/index.html
+
+Electron and Chromium notices accompany the executable. The bundled
+JavaScript dependencies and DM Sans font notices are in Dependencies.txt.

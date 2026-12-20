@@ -1,0 +1,185 @@
+.app {
+  display: grid;
+  grid-template-columns: var(--st-nav-w) minmax(0, 1fr);
+  height: 100%;
+  transition: grid-template-columns var(--st-t-local) var(--st-ease-standard);
+}
+.app[data-rail='true'] {
+  grid-template-columns: var(--st-nav-w-rail) minmax(0, 1fr);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--st-bg);
+}
+.nav {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--st-surface);
+  border-right: 1px solid var(--st-line);
+  overflow: hidden;
+}
+.nav__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--st-header-h);
+  padding: 0 12px 0 18px;
+  flex: none;
+  border-bottom: 1px solid var(--st-line);
+}
+.nav__brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 48px;
+  flex: 1;
+  color: inherit;
+}
+.nav__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.nav__foot {
+  flex: none;
+  padding: 12px;
+  border-top: 1px solid var(--st-line);
+  background: var(--st-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.navgroup__label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--st-ink-muted);
+  padding: 0 10px 6px;
+  white-space: nowrap;
+}
+.navitem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--st-ink-soft);
+  font: 500 var(--st-fs-md)/1 var(--st-font);
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--st-t-micro), color var(--st-t-micro);
+}
+.navitem:hover {
+  background: var(--st-surface-2);
+  color: var(--st-ink);
+}
+.navitem[aria-current='page'] {
+  background: var(--st-surface-2);
+  color: var(--st-ink);
+  font-weight: 700;
+}
+.navitem svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  color: var(--st-icon);
+}
+.navitem[aria-current='page'] svg {
+  color: var(--st-accent);
+}
+.navitem__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.navsessions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.navsession {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--st-ink-muted);
+  font: 400 var(--st-fs-sm)/1 var(--st-font);
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  transition: background var(--st-t-micro), color var(--st-t-micro);
+}
+.navsession:hover {
+  background: var(--st-surface-2);
+  color: var(--st-ink);
+}
+/* The chat row marks itself with aria-current="page", like every other current
+   destination; the rule below used to look for "true", so the conversation you
+   were reading was the one row with no mark at all. */
+.navsession[aria-current='page'],
+.navsession[aria-current='true'] {
+  color: var(--st-ink);
+  background: var(--st-surface-2);
+  font-weight: 500;
+}
+/* Targeted at the title, not at every span in the row.
+   `.navsession span` also matched the timestamp and the unread dot, and being
+   (0,1,1) it outranked their own (0,1,0) rules — so `flex: none` on the meta
+   silently lost and the dot rendered as a 42px pill instead of a 6px dot. */
+.navsession__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.navsessions .row .st-btn--icon {
+  opacity: 0;
+  transition: opacity var(--st-t-control);
+}
+.navsessions .row:hover .st-btn--icon,
+.navsessions .row:focus-within .st-btn--icon {
+  opacity: 1;
+}
+.spark {
+  position: relative;
+  width: 100%;
+  cursor: crosshair;
+}
+.spark__readout {
+  position: absolute;
+  top: -6px;
+  right: 0;
+  padding: 2px 8px;
+  border-radius: var(--st-r-sm);
+  background: var(--st-surface);
+  border: 1px solid var(--st-line);
+  font-size: var(--st-fs-xs);
+  color: var(--st-ink);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.spark__ago {
+  color: var(--st-ink-muted);
+}

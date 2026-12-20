@@ -1,0 +1,174 @@
+import { chromium } from "playwright-core";
+import { resolve } from "node:path";
+import fs from "node:fs";
+import assert from "node:assert/strict";
+const packs = JSON.parse(fs.readFileSync("desktop/packs.json"));
+const errors = [];
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
+  headless: true,
+});
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 840 },
+  });
+  page.setDefaultTimeout(5000);
+  page.on("pageerror", (err) => errors.push(err.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  await page.addInitScript((packs) => {
+    const state = {
+      version: "0.10.0",
+      ready: false,
+      library: { dir: "C:\\Users\\Test\\Basalt Models", items: [] },
+      engine: { phase: "idle" },
+      logs: [],
+      device: { gpus: [], time: Date.now(), total: 2 ** 36, free: 2 ** 35 },
+      free: 2 ** 39,
+    };
+    const history = new Map();
+    const update = () => window.listener({ state: structuredClone(state) });
+    window.studio = {
+      listen(fn) {
+        window.listener = fn;
+      },
+      async run(key, arg) {
+        switch (key) {
+          case "load":
+            return {
+              data: { state: structuredClone(state), packs, history: [] },
+            };
+          case "setup":
+            state.device.gpus = [
+              {
+                name: "NVIDIA GeForce RTX 5090",
+                index: 0,
+                arch: "12.0",
+                vram: 32607,
+                driver: "591.44",
+                supported: true,
+                load: 12,
+                temp: 52,
+                used: 17000,
+              },
+            ];
+            state.device.time++;
+            state.ready = true;
+            state.checks = {
+              ok: true,
+              checks: [{ status: "ok", message: "Setup complete" }],
+            };
+            break;
+          case "import":
+            state.library.items = [
+              {
+                name: "Qwen4-35B-A3B-NVFP4",
+                file: "D:\\Models\\Qwen4-35B-A3B-NVFP4.basalt",
+                bytes: 34384266513,
+              },
+            ];
+            update();
+            return { data: state.library.items[0].file };
+          case "start":
+            state.engine = {
+              phase: "ready",
+              file: arg.file,
+              context: 8192,
+              port: 8080,
+              info: { reasoning: { supported_efforts: ["none", "low"] } },
+            };
+            break;
+          case "stop":
+            state.engine = { phase: "idle" };
+            break;
+          case "chat":
+            window.listener({
+              delta: {
+                text: "**Test reply** with a code block.\n\n```js\nconst x = 1;\n```",
+                thinking: "Sample reasoning.",
+              },
+            });
+            return {
+              data: { reason: "stop", usage: { completion_tokens: 13 } },
+            };
+          case "save":
+            history.set(arg.id, arg);
+            break;
+          case "read":
+            return { data: history.get(arg) };
+        }
+        update();
+        return {};
+      },
+    };
+  }, packs);
+  await page.route("http://localhost/**", (route) =>
+    route.fulfill({
+      path: resolve("dist", new URL(route.request().url()).pathname.slice(1)),
+    }),
+  );
+  await page.goto("http://localhost/index.html");
+  const button = (name) =>
+    page.getByRole("button", { name, exact: true }).first();
+  const click = (name) => button(name).click();
+  const shot = async (name) => {
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: ".cache/" + name + ".png" });
+    assert.equal(
+      await page.evaluate(
+        () =>
+          document.querySelector(".main").scrollWidth <=
+          document.querySelector(".main").clientWidth,
+      ),
+      true,
+    );
+  };
+  await button("Install engine").waitFor();
+  await shot("first");
+  await page.setViewportSize({ width: 920, height: 660 });
+  await shot("small");
+  await click("Install engine");
+  await click("Open library");
+  await shot("list");
+  assert.equal(await page.locator(".pack").count(), 26);
+  await page.getByLabel("Find models").fill("qwen4");
+  assert.equal(await page.locator(".pack").count(), 2);
+  await click("Download");
+  await page.getByRole("dialog").waitFor();
+  await click("Cancel");
+  await click("Import .basalt");
+  await click("Load");
+  await page
+    .getByLabel("Message", { exact: true })
+    .fill("Explain this function");
+  await click("Send");
+  await page.getByText("Test reply", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await shot("chat");
+  await click("New chat");
+  await click("Explain this function");
+  await page.getByText("Test reply", { exact: true }).waitFor();
+  await click("Monitor");
+  await click("Switch theme");
+  await shot("monitor");
+  await click("Stop model");
+  await click("Settings");
+  await shot("settings");
+  await click("Models");
+  await shot("library");
+  await click("Hide sidebar");
+  await click("Show sidebar");
+  await click("Delete chat");
+  await page
+    .getByRole("dialog")
+    .getByText("Delete chat", { exact: true })
+    .click();
+  assert.equal(await page.getByText("No chats yet").count(), 1);
+  assert.deepEqual(errors, []);
+  console.log("UI journeys passed");
+} finally {
+  await browser.close();
+  if (errors.length) console.error(errors);
+}

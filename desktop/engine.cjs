@@ -1,0 +1,323 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const net = require("node:net");
+const { spawn } = require("node:child_process");
+const { randomBytes } = require("node:crypto");
+const { bin, childOptions, terminate } = require("./runtime.cjs");
+
+function inspect(file) {
+  function header(name) {
+    const fd = fs.openSync(name, "r");
+    try {
+      const data = Buffer.alloc(64);
+      const size = fs.fstatSync(fd).size;
+      if (
+        fs.readSync(fd, data, 0, 64, 0) !== 64 ||
+        data.toString("ascii", 0, 8) !== "BASALTMF"
+      )
+        throw new Error("Choose a Basalt model pack (.basalt).");
+      const version = data.readUInt32LE(8);
+      if (![2, 3].includes(version))
+        throw new Error(
+          "This Basalt release accepts version 2 and 3 packs. Found version " +
+            version +
+            ".",
+        );
+      if (size < 65536 || BigInt(size) !== data.readBigUInt64LE(16))
+        throw new Error("Incomplete file: " + name);
+      return {
+        size,
+        version,
+        index: data[24],
+        extra: data[25],
+        id: data.subarray(32),
+      };
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+  const first = header(file);
+  if (first.index !== 0) throw new Error("Select part 01 of this pack.");
+  let bytes = first.size;
+  if (first.extra && (first.extra > 98 || !/-01\.basalt$/i.test(file)))
+    throw new Error("A multipart model must start with NAME-01.basalt.");
+  for (let i = 1; i <= first.extra; i++) {
+    const name = file.replace(
+      /01\.basalt$/i,
+      String(i + 1).padStart(2, "0") + ".basalt",
+    );
+    const part = header(name);
+    if (part.index !== i || !first.id.equals(part.id))
+      throw new Error("Mismatched model part: " + name);
+    bytes += part.size;
+  }
+  return {
+    file,
+    name: path.basename(file).replace(/\.basalt$/i, ""),
+    bytes,
+    parts: 1 + first.extra,
+  };
+}
+function validInt(value, low, high, key) {
+  if (!Number.isInteger(value) || value < low || value > high)
+    throw new Error("Invalid " + key + ". Enter " + low + " to " + high + ".");
+  return value;
+}
+function config(file, prefs) {
+  const { gpu, context, kv, port, vision } = prefs;
+  if (
+    !/^\d{1,2}(,\d{1,2})*$/.test(gpu) ||
+    new Set(gpu.split(",")).size !== gpu.split(",").length
+  )
+    throw new Error("Enter GPU numbers such as 0 or 0,1.");
+  const model = {
+    model: file,
+    alias: "basalt",
+    gpu,
+    "max-context": validInt(context, 1024, 1048576, "context length"),
+    "fit-max-tokens": true,
+  };
+  if (
+    !["auto", "int8", "fp16", "fp8", "nvfp4", "f32", "k8v4", "k8v5"].includes(
+      kv,
+    )
+  )
+    throw new Error("Invalid KV cache type.");
+  if (kv !== "auto") model.kv = kv;
+  if (vision) model.vision = "dynamic";
+  return {
+    version: 2,
+    models: [model],
+    server: { host: "127.0.0.1", port: validInt(port, 1024, 65535, "port") },
+  };
+}
+function available(port) {
+  return new Promise((ok, no) => {
+    const test = net.createServer();
+    test.once("error", () =>
+      no(
+        new Error(
+          "Port " + port + " is unavailable. Select another port in Settings.",
+        ),
+      ),
+    );
+    test.listen(port, "127.0.0.1", () => test.close(ok));
+  });
+}
+async function stream(response, emit) {
+  if (!response.ok) {
+    const text = await response.text();
+    let message = text;
+    try {
+      const body = JSON.parse(text);
+      message = body.error?.message || body.message || body.detail || text;
+    } catch {}
+    throw new Error(
+      String(message).slice(0, 1000) ||
+        "Basalt returned HTTP " + response.status,
+    );
+  }
+  let pending = "",
+    reason,
+    usage;
+  const decoder = new TextDecoder();
+  for await (const chunk of response.body) {
+    pending += decoder.decode(chunk, { stream: true });
+    const lines = pending.split("\n");
+    pending = lines.pop();
+    for (const line of lines) {
+      if (!line.startsWith("data:")) continue;
+      const value = line.slice(5).trim();
+      if (value === "[DONE]") return { usage, reason };
+      const data = JSON.parse(value);
+      if (data.error) throw new Error(data.error.message || data.error);
+      const choice = data.choices?.[0];
+      if (choice?.delta)
+        emit({
+          text: choice.delta.content || "",
+          thinking: choice.delta.reasoning_content || "",
+        });
+      if (choice?.finish_reason) reason = choice.finish_reason;
+      if (data.usage) usage = data.usage;
+    }
+  }
+  throw new Error("The reply stream ended unexpectedly.");
+}
+class Engine {
+  constructor(root, profile, onChange) {
+    this.root = root;
+    this.profile = profile;
+    this.onChange = onChange;
+    this.state = { phase: "idle" };
+    this.logs = [];
+  }
+  set(patch) {
+    Object.assign(this.state, patch);
+    this.onChange();
+  }
+  log(text) {
+    this.logs.push(
+      ...String(text)
+        .trim()
+        .split(/\r?\n/)
+        .map((s) => s.slice(-1500)),
+    );
+    this.logs = this.logs.slice(-120);
+  }
+  get url() {
+    return "http://127.0.0.1:" + this.state.port;
+  }
+  get headers() {
+    return this.key ? { Authorization: "Bearer " + this.key } : {};
+  }
+  async start(file, prefs, extraArgs = []) {
+    if (this.child || this.starting)
+      throw new Error("Stop the current server first.");
+    this.starting = true;
+    const generation = (this.generation = Symbol());
+    this.logs = [];
+    this.seen = false;
+    this.lastPollError = null;
+    this.state = { phase: "starting", file, port: prefs.port };
+    this.onChange();
+    try {
+      const cfg = config(file, prefs);
+      await available(prefs.port);
+      if (this.generation !== generation) return;
+      const cfgPath = path.join(this.profile, "basalt_config.json");
+      const keyPath = path.join(this.profile, "session.key");
+      this.key = randomBytes(24).toString("hex");
+      fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+      fs.writeFileSync(keyPath, this.key, { mode: 0o600 });
+      const child = (this.child = spawn(
+        bin(this.root),
+        ["serve", "--config", cfgPath, "--api-key-file", keyPath, ...extraArgs],
+        { ...childOptions(this.root), stdio: ["ignore", "pipe", "pipe"] },
+      ));
+      child.stdout.on("data", (s) => this.log(s));
+      child.stderr.on("data", (s) => this.log(s));
+      child.once("error", (e) => this.log(e.message));
+      child.once("close", (code) => {
+        if (this.child !== child) return;
+        this.child = null;
+        this.cancel();
+        clearInterval(this.timer);
+        this.set({
+          phase: "error",
+          error:
+            "Basalt exited (" +
+            code +
+            "). " +
+            (this.logs.slice(-3).join(" ").slice(-420) ||
+              "Check the engine under Settings."),
+        });
+      });
+      this.timer = setInterval(() => this.poll(generation), 1100);
+    } catch (e) {
+      this.set({ phase: "error", error: e.message });
+      throw e;
+    } finally {
+      this.starting = false;
+    }
+  }
+  async poll(id) {
+    if (this.polling || !this.child) return;
+    this.polling = true;
+    try {
+      const health = await fetch(this.url + "/health", {
+        headers: this.headers,
+        signal: AbortSignal.timeout(4500),
+        redirect: "error",
+      }).then((r) => r.json());
+      if (id !== this.generation || !this.child) return;
+      if (health.service !== "basalt") throw new Error("Unexpected service.");
+      if (health.loaded && !this.state.info) {
+        const res = await fetch(this.url + "/v1/models", {
+          headers: this.headers,
+          signal: AbortSignal.timeout(6000),
+          redirect: "error",
+        });
+        if (!res.ok) throw new Error("API verification failed.");
+        const info = (await res.json()).data.find((m) => m.id === "basalt");
+        if (!info) throw new Error("Model not available yet.");
+        if (id !== this.generation || !this.child) return;
+        this.state.info = info;
+      }
+      this.seen = true;
+      this.lastPollError = null;
+      this.set({
+        phase: health.loaded ? "ready" : "loading",
+        percent: health.load?.percent ?? health.percent,
+        images: health.images,
+        context: health.max_context,
+      });
+    } catch (e) {
+      if (id === this.generation && this.child) {
+        if (this.lastPollError !== e.message) {
+          this.log("Checking server: " + e.message);
+          this.lastPollError = e.message;
+        }
+        if (this.seen) this.set({ phase: "reconnecting" });
+      }
+    } finally {
+      this.polling = false;
+    }
+  }
+  cancel() {
+    this.request?.abort();
+  }
+  stop() {
+    this.generation = null;
+    this.seen = false;
+    this.cancel();
+    clearInterval(this.timer);
+    const child = this.child;
+    this.child = null;
+    terminate(child);
+    if (this.key)
+      try {
+        fs.unlinkSync(path.join(this.profile, "session.key"));
+      } catch {}
+    this.key = null;
+    this.state = { phase: "idle" };
+    this.onChange();
+  }
+  async chat({ messages, maxTokens, temperature, effort }, emit) {
+    if (this.state.phase !== "ready" || this.request)
+      throw new Error("Wait for a model to be ready.");
+    const body = {
+      model: "basalt",
+      messages,
+      stream: true,
+      stream_options: { include_usage: true },
+      max_tokens: validInt(maxTokens, 1, 1048576, "output limit"),
+    };
+    if (temperature != null) {
+      if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2)
+        throw new Error("Enter a temperature between 0 and 2.");
+      body.temperature = temperature;
+    }
+    if (
+      effort &&
+      this.state.info?.reasoning?.supported_efforts?.includes(effort)
+    )
+      body.reasoning_effort = effort;
+    const controller = (this.request = new AbortController());
+    try {
+      const res = await fetch(this.url + "/v1/chat/completions", {
+        method: "POST",
+        headers: { ...this.headers, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+        redirect: "error",
+      });
+      return await stream(res, emit);
+    } catch (e) {
+      if (controller.signal.aborted) return { reason: "stopped" };
+      throw e;
+    } finally {
+      this.request = null;
+    }
+  }
+}
+module.exports = { inspect, config, available, stream, Engine };

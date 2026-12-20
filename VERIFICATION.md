@@ -1,0 +1,22 @@
+# Verification notes
+
+## Desktop app
+
+The Windows x64 executable opened in Wine 11 on an isolated Linux test display with Chromium GPU acceleration disabled. Using a cache of the three verified dependency archives, the desktop setup flow unpacked them, installed private Python 3.13 and the locked server dependencies, and displayed the hardware checks. This test computer has no NVIDIA GPU or driver. Basalt reported those failures. It found cuBLAS and the private Python environment.
+
+The app’s downloader separately fetched and verified each runtime archive with Node.js. The catalog check requested the first 64 bytes of each of the 26 remote packs, verified the reported size, Basalt signature and version, and confirmed range responses. These tests did not download the full model weights.
+
+The Windows process controller ran against the installed upstream Basalt executable with its scripted engine. It completed authenticated streaming and stopped the server. An equivalent integration check passed against the Linux x64 release. These checks cover protocol compatibility. A Blackwell GPU is required to test the CUDA kernels, memory fit, image inference or actual model quality and speed.
+
+Scripted Chromium tests used fixture hardware and replies to exercise onboarding, model browsing, search, import, loading, chat, history, deletion, theme switching and the monitor. The packaged Linux Electron test used real desktop IPC and verified chat saving, loading and removal. The fixture data and test engine are outside the production interface.
+
+## Windows distribution
+
+The NSIS installer uses a standard 32-bit setup program to install the 64-bit app. This test machine’s Wine environment could run 64-bit apps but failed to initialize its 32-bit subsystem. Interactive installation, shortcuts, registry changes and uninstall still need a native Windows check. Neither package has an Authenticode signature.
+
+## Repeat the additional checks
+
+- After installing the engine on Windows, close Studio and run `node tests/windows.cjs` from the source folder. The integration test uses a temporary profile, port 19469 and the upstream scripted engine.
+- Run `node tests/catalog.mjs` with internet access to check the pinned catalog. Node 24 supports `--use-env-proxy` and `--use-system-ca` when needed.
+- Run `node tools/portable.mjs` after packaging to produce and test the standalone ZIP.
+- On a supported Windows PC, confirm installation and shortcuts, install the engine, import a pack that fits the PC, load it and wait for Ready. Send a prompt, confirm the answer streams, check the API and monitor, stop the model and verify that the port closes. Reopen Studio and check the history. Uninstall and verify that user files remain.
