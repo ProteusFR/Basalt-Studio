@@ -2,6 +2,10 @@
 
 A Windows x64 desktop app for local inference with Basalt 0.10.0. This independent project adapts Strata’s React interface, sidebar, controls, icons, setup illustration and monitoring charts. It uses Electron and a purpose-built Basalt host. The focus is model management, chat, diagnostics and the local API. Strata’s task automation, coding agents, remote access and tools are outside this build.
 
+**[Download the Windows installer](https://github.com/ProteusFR/Basalt-Studio/releases/download/v1.0.4/Basalt-Studio-1.0.4-Setup.exe)** · [Portable ZIP and checksums](https://github.com/ProteusFR/Basalt-Studio/releases/tag/v1.0.4) · [Installation guide](#install)
+
+Basalt Studio runs on Windows 10 or 11 x64 and requires an NVIDIA Blackwell GPU with compute capability 12.0 and driver branch 580 or newer. The first launch downloads the engine separately.
+
 ## New in 1.0.4
 
 On the **Models** page, change **Context**, **KV cache** or **Vision** while the API is running, then click **Refresh API** next to Vision. **Undo changes** returns the controls to their running values. When the API is off, use Load or Start API as usual.
@@ -69,4 +73,9 @@ Use Node.js 24.12 or newer and npm. From this source directory run `npm ci`, `np
 
 For the scripted user interface tests run `npm run test:ui` with CHROMIUM set to the Chromium executable. Tests use controlled device and response data. To check the actual desktop bridge, first run `npm run build` then `ELECTRON=/path/to/electron node tests/electron.mjs` on Linux. For optional integration tests set BASALT_TEST_ROOT to an unpacked Linux x64 Basalt 0.10.0 release with its uv environment, and BASALT_ARCHIVES to a folder containing the three original Windows archives named Basalt.zip, cuBLAS.zip and uv.zip. The service test runs the upstream scripted engine without weights. With those variables unset the two integration tests are skipped.
 
-See licenses/NOTICE.txt for upstream versions and attribution.
+## Credits and licenses
+
+- [Strata](https://github.com/Niko1221/Strata) by Niko1221 and contributors provides the original interface components. [MIT license](licenses/Strata.txt)
+- [Basalt](https://github.com/jesdga95/basalt) by Jesús Gulfo provides the inference engine. [MIT license](licenses/Basalt.txt)
+
+See the [version and attribution notices](licenses/NOTICE.txt) and [dependency licenses](licenses/Dependencies.txt). Each model has its own terms.
