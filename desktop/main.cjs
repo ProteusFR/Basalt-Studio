@@ -17,6 +17,7 @@ const fs = require("node:fs");
 const { persistentKey } = require("./api.cjs");
 const { inspect, Engine } = require("./engine.cjs");
 const { download, space } = require("./download.cjs");
+const { cachedPacks, reuseCachedPack } = require("./hf-cache.cjs");
 const {
   version: preferred,
   versions,
@@ -183,14 +184,14 @@ async function rescan() {
     }
   }
 }
-async function add(files, manual) {
+async function add(files, source) {
   for (const file of files) inspect(file);
   const ids = new Set(files.map(key));
   locations.hidden = locations.hidden.filter((f) => !ids.has(key(f)));
-  if (manual)
+  if (source !== "download")
     for (const file of files) {
       if (
-        !inside(locations.dir, file) &&
+        (source === "cache" || !inside(locations.dir, file)) &&
         !locations.imports.some((f) => key(f) === key(file))
       )
         locations.imports.push(file);
@@ -222,14 +223,20 @@ function nextPack() {
     spec.file,
     async (signal, report) => {
       try {
-        if (!packs.includes(spec)) await validateRemote(spec, signal);
-        const file = await download(
-          dir,
-          { ...spec, url: urlFor(spec) },
-          signal,
-          report,
-        );
-        await add([file], false);
+        const cached = await reuseCachedPack(dir, spec, signal, report);
+        signal.throwIfAborted();
+        let file = cached;
+        if (!file) {
+          if (!packs.includes(spec)) await validateRemote(spec, signal);
+          file = await download(
+            dir,
+            { ...spec, url: urlFor(spec) },
+            signal,
+            report,
+          );
+        }
+        await add([file], cached ? "cache" : "download");
+        if (!queue.length) send({ modelAdded: { cached: !!cached } });
       } catch (e) {
         await rescan();
         throw e;
@@ -437,12 +444,18 @@ async function run(name, arg) {
         properties: ["openFile", "multiSelections"],
         filters: [{ name: "Basalt model", extensions: ["basalt"] }],
       });
-      if (result.filePaths.length) await add(result.filePaths, true);
+      if (result.filePaths.length) await add(result.filePaths, "import");
       return result.filePaths[0];
     }
     case "lookup":
       extra = await lookup(arg);
       return extra;
+    case "checkCache": {
+      const spec = getPack(arg);
+      if (!spec) return false;
+      for await (const _file of cachedPacks(library.dir, spec)) return true;
+      return false;
+    }
     case "download": {
       const spec = getPack(arg);
       if (!spec) throw Error("Select the pack again.");

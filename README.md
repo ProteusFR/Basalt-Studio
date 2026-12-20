@@ -47,7 +47,7 @@ This independent project is unaffiliated with the Basalt and Strata teams.
 3. Choose **Models → Import .basalt** or use **Models → Discover**. Check the model card and hardware requirements before choosing Download. The smallest listed pack uses about 13.4 GiB on disk. A pack’s file size does not tell you how much memory it needs. With a split pack, put every part in the same folder and import part 01. Strata packs and raw GGUF files require separate conversion to a Basalt pack.
 4. In **Library**, start with Auto context, automatic KV cache and Vision off. For chat, click **Load** and wait for Model loaded. For API use, check the packs and choose **Start API**. Press Enter to send a message or Shift+Enter for a line break. Use New chat or Ctrl+N for another conversation. Search with Ctrl+F.
 
-## Using Studio 1.0.7
+## Using Studio 1.0.8
 
 ### Check a model before loading
 
@@ -85,6 +85,7 @@ Copy the base URL and key in Monitor. Send the key as a bearer token in the Auth
 
 - Studio listens only on 127.0.0.1. While the API runs, **Monitor** shows the OpenAI API URL and lets you copy the active key and model IDs. The default base URL is `http://127.0.0.1:8080/v1`. Basalt also provides its native Anthropic endpoint. Keep the key private. Stop the server to end the session.
 - The model folder defaults to `%USERPROFILE%\Basalt Models`. Change it under Models or Download models. Existing files stay where they are. Paused downloads resume by choosing the same pack and folder again. A server that does not honor ranges may restart a transfer. The app verifies the full SHA-256 digest before making a download available. Local imports check the pack header, length and split parts. Import only files you trust.
+- Studio checks the Hugging Face Hub cache when you choose a pack to download. If a cached `.basalt` file matches the pack's size and SHA-256 digest, Studio adds it to the library at its existing path. It checks `HF_HUB_CACHE` or the cache under `HF_HOME` when configured. The default on Windows is `%USERPROFILE%\.cache\huggingface\hub`. Clearing an imported pack from the Hugging Face cache makes it unavailable in Studio.
 - Settings, runtime files, the current server configuration and chats live in `%LOCALAPPDATA%\Basalt Studio`. Chats and attached images are saved as plain JSON on this PC. Select the trash icon by a chat to delete it. Removing a library entry leaves the model on disk.
 - At installation and model download time Studio contacts package hosts including GitHub, NVIDIA, PyPI and Hugging Face. Internet is required for these steps. No hosted inference service or account is required.
 - To remove the desktop program, use Windows Installed apps or delete the extracted ZIP folder. Model files, runtime and chats stay on disk. To reclaim that space, back up anything you want to keep, close Studio and remove the relevant data folders separately.

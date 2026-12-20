@@ -67,10 +67,12 @@ function portable(p) {
 }
 function newer(current, tag) {
   if (!/^v\d+\.\d+\.\d+$/.test(tag)) return false;
-  const a = current.split(".").map(Number),
+  const match = /^(\d+\.\d+\.\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(current);
+  if (!match) return false;
+  const a = match[1].split(".").map(Number),
     b = tag.slice(1).split(".").map(Number);
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return b[i] > a[i];
-  return false;
+  return !!match[2];
 }
 function transcript(chat) {
   return (
