@@ -195,12 +195,14 @@ export function Models({
   }
   const { applied, refreshing } = s.engine;
   const { context, kv, vision } = prefs;
+  const ramGuard = prefs.ramGuard ?? 2048;
   const dirty =
     active &&
     applied &&
     (applied.context !== context ||
       applied.kv !== kv ||
-      applied.vision !== vision);
+      applied.vision !== vision ||
+      applied.ramGuard !== ramGuard);
   const apiBusy = streaming || s.engine.busy;
   const canRefresh =
     active &&
@@ -210,7 +212,8 @@ export function Models({
     s.engine.online &&
     ["ready", "standby"].includes(s.engine.phase);
   async function refreshApi() {
-    if (await run("refreshApi", { context, kv, vision }))
+    notice("");
+    if (await run("refreshApi", { context, kv, vision, ramGuard }))
       notice("API refreshed");
   }
   const apiFiles = s.library.items.filter((m) =>
@@ -419,6 +422,26 @@ export function Models({
                 ))}
               </select>
             </label>
+            <label title="System RAM to keep free for Windows. Default 2048 MiB. Set 0 to disable the guard.">
+              RAM guard
+              <input
+                className="st-input ramGuard"
+                aria-label="RAM guard (MiB)"
+                inputMode="numeric"
+                placeholder="2048"
+                disabled={!!refreshing}
+                value={prefs.ramGuard ?? ""}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (/^[0-9]*$/.test(value) && Number(value) <= 1048576)
+                    setPrefs({ ramGuard: value === "" ? null : Number(value) });
+                }}
+                onBlur={() => {
+                  if (prefs.ramGuard == null) setPrefs({ ramGuard: 2048 });
+                }}
+              />
+              MiB
+            </label>
             <label>
               <input
                 type="checkbox"
@@ -448,6 +471,22 @@ export function Models({
             </button>
           </div>
         ) : null}
+        {tab === "Library" && ramGuard !== 2048 && (
+          <div className="small" role="status">
+            {ramGuard === 0
+              ? "RAM guard disabled. Windows may freeze if memory runs out."
+              : ramGuard < 2048
+                ? "A lower guard leaves less RAM for Windows and may cause slowdowns."
+                : "A higher guard leaves less RAM available to Basalt."}{" "}
+            <button
+              className="link"
+              disabled={!!refreshing}
+              onClick={() => setPrefs({ ramGuard: 2048 })}
+            >
+              Reset to 2048 MiB
+            </button>
+          </div>
+        )}
         {tab === "Library" && !active && s.library.items.length > 0 && (
           <div className="apiHint row">
             <Icon name="layers" size={18} />

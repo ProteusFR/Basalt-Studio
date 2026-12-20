@@ -34,6 +34,7 @@ const defaults = {
   port: 8080,
   gpu: "0",
   vision: false,
+  ramGuard: 2048,
   maxTokens: 2048,
   prompt: "",
   temperature: null,

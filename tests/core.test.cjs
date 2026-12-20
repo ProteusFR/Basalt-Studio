@@ -63,6 +63,14 @@ test("configuration keeps model paths, loopback and valid options", () => {
   assert.deepEqual(cfg.server, { port: prefs.port, host: "127.0.0.1" });
   assert.equal(cfg.models[0].model, name);
   assert.equal(cfg.models[0].kv, undefined);
+  assert.equal(cfg.models[0]["ram-reserve-mib"], 2048);
+  for (const ramGuard of [0, 1024, 3072]) {
+    const lazy = config(null, { ...prefs, ramGuard }, [name, "other.basalt"]);
+    assert.deepEqual(
+      lazy.models.map((m) => m["ram-reserve-mib"]),
+      [ramGuard, ramGuard],
+    );
+  }
   assert.equal(
     config(name, { ...prefs, vision: true, kv: "int8", gpu: "1,0" }).models[0]
       .vision,
@@ -75,6 +83,10 @@ test("configuration keeps model paths, loopback and valid options", () => {
     { port: 100000 },
     { context: 0 },
     { kv: "invalid" },
+    { ramGuard: -1 },
+    { ramGuard: 0.1 },
+    { ramGuard: "0" },
+    { ramGuard: 1048577 },
   ])
     assert.throws(() => config(name, { ...prefs, ...field }));
 });
@@ -544,6 +556,7 @@ console.log(JSON.stringify({memory:{kv:"fp8",largest_context:{fp8:{starts:60000,
       gpu: "1",
       kv: "fp8",
       vision: true,
+      ramGuard: 0,
     });
     assert.equal(
       await autoContext(
@@ -564,6 +577,8 @@ console.log(JSON.stringify({memory:{kv:"fp8",largest_context:{fp8:{starts:60000,
       "--kv",
       "fp8",
       "--vision",
+      "--ram-reserve-mib",
+      "0",
     ]);
     fs.unlinkSync(bin(dir));
     assert.equal(
@@ -706,6 +721,10 @@ test("Refresh API leaves the current session alone when options are invalid, bus
   };
   engine.launch = { file, prefs, additional: [] };
   const next = { context: 16384, kv: "int8", vision: true };
+  await assert.rejects(
+    engine.refreshApi({ ...next, ramGuard: -1 }),
+    /RAM guard/,
+  );
   await assert.rejects(engine.refreshApi({ ...next, kv: "bad" }), /Invalid KV/);
   engine.request = {};
   await assert.rejects(engine.refreshApi(next), /reply/);
@@ -743,7 +762,12 @@ test(
         await wait(100);
       assert.equal(engine.state.phase, "ready", engine.logs.join("\n"));
       const url = engine.url;
-      const settings = { context: 16384, kv: "int8", vision: false };
+      const settings = {
+        context: 16384,
+        kv: "int8",
+        vision: false,
+        ramGuard: 1024,
+      };
       assert.equal(await engine.refreshApi(settings), true);
       assert.equal(engine.url, url);
       assert.equal(engine.state.modelId, "basalt");

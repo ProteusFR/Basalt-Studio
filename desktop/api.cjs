@@ -87,6 +87,8 @@ async function autoContext(root, model, signal, log) {
   if (model.kv) args.push("--kv", model.kv);
   if (model["gpu-mode"]) args.push("--gpu-mode", model["gpu-mode"]);
   if (model.vision) args.push("--vision");
+  if (model["ram-reserve-mib"] != null)
+    args.push("--ram-reserve-mib", String(model["ram-reserve-mib"]));
   let memory;
   try {
     const { stdout } = await execute(bin(root), args, {

@@ -74,6 +74,9 @@ page.on("pageerror", (err) => errors.push(err.message));
 const cfg = () =>
   JSON.parse(fs.readFileSync(resolve(profile, "basalt_config.json")));
 const refresh = async () => {
+  await page
+    .getByText("API refreshed", { exact: true })
+    .waitFor({ state: "hidden" });
   await click("Refresh API");
   await page
     .getByText("API refreshed", { exact: true })
@@ -126,6 +129,18 @@ try {
   await click("Models");
   const ctx = page.getByLabel("Context", { exact: true });
   const kv = page.getByLabel("KV cache", { exact: true });
+  const guard = page.getByLabel("RAM guard (MiB)");
+  assert.equal(await guard.inputValue(), "2048");
+  await guard.fill("0");
+  await page.getByText(/RAM guard disabled/).waitFor();
+  await click("Reset to 2048 MiB");
+  await guard.fill("1024");
+  await page.getByText("Changes pending").waitFor();
+  await click("Undo changes");
+  assert.equal(await guard.inputValue(), "2048");
+  await guard.fill("1024");
+  await refresh();
+  assert.ok(cfg().models.every((m) => m["ram-reserve-mib"] === 1024));
   const vision = page.getByRole("checkbox", { name: "Vision", exact: true });
   await ctx.selectOption("16384");
   await kv.selectOption("int8");
@@ -190,6 +205,7 @@ try {
   await vision.uncheck();
   await refresh();
   assert.equal(cfg().models[0].alias, "B");
+  assert.ok(cfg().models.every((m) => m["ram-reserve-mib"] === 1024));
   assert.ok(
     cfg().models.every(
       (m) => m["max-context"] === 32768 && m.kv === "fp16" && !m.vision,

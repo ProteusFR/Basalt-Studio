@@ -82,6 +82,12 @@ function config(file, prefs, additional = []) {
       : { "max-context": validInt(context, 1024, 1048576, "context length") }),
     ...apiDefaults(prefs.apiDefaults),
     "fit-max-tokens": true,
+    "ram-reserve-mib": validInt(
+      prefs.ramGuard ?? 2048,
+      0,
+      1048576,
+      "RAM guard (MiB)",
+    ),
   };
   if (
     !["auto", "int8", "fp16", "fp8", "nvfp4", "f32", "k8v4", "k8v5"].includes(
@@ -214,7 +220,7 @@ class Engine {
       file,
       port: prefs.port,
       auth,
-      applied: { context, kv, vision },
+      applied: { context, kv, vision, ramGuard: prefs.ramGuard ?? 2048 },
       refreshing: !!resume,
     };
     this.onChange();
@@ -363,12 +369,18 @@ class Engine {
       if (this.polling === token) this.polling = null;
     }
   }
-  async refreshApi({ context, kv, vision }) {
+  async refreshApi({ context, kv, vision, ramGuard }) {
     if (this.refreshOp || !this.child || !this.state.online || this.starting)
       throw Error("Wait for the API to be ready.");
     if (this.request) throw Error("Wait for the current reply to finish.");
     const launch = this.launch;
-    const prefs = { ...launch.prefs, context, kv, vision };
+    const prefs = {
+      ...launch.prefs,
+      context,
+      kv,
+      vision,
+      ramGuard: ramGuard ?? launch.prefs.ramGuard,
+    };
     if (typeof vision !== "boolean") throw Error("Invalid Vision setting.");
     // Refuse bad options and missing files before changing the running server.
     const cfg = config(launch.file, prefs, launch.additional);

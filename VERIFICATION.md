@@ -1,5 +1,9 @@
 # Verification notes
 
+## Release 1.0.5
+
+Basalt 0.10.0 accepted two-model configs with 0, 1024, 2048 and 3072 MiB RAM guards. The Electron router test verified the default, disabled warning, reset, undo and a guard-only refresh to 1024 MiB. Both model entries retained the value through further refreshes and an external model switch. The planner test checked explicit zero forwarding. The Linux suite passed 19 tests with the Windows archive test skipped. Chromium UI journeys passed. These checks use scripted engines and do not simulate physical memory pressure on Windows.
+
 ## Release 1.0.4
 
 The packaged Electron router test changed context, KV cache and Vision from the Models page while the API was live. It checked the undo action and applied settings in the generated config. The idle API stayed unloaded. With B loaded by an external request and A selected for Studio chat, refresh reloaded B and retained A for chat. The previous session key authenticated requests on the original port after each restart. A simulated startup refusal verified recovery to the previous settings.

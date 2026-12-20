@@ -1,12 +1,22 @@
-# Basalt Studio 1.0.4
+# Basalt Studio 1.0.5
 
 A Windows x64 desktop app for local inference with Basalt 0.10.0. This independent project adapts Strata’s React interface, sidebar, controls, icons, setup illustration and monitoring charts. It uses Electron and a purpose-built Basalt host. The focus is model management, chat, diagnostics and the local API. Strata’s task automation, coding agents, remote access and tools are outside this build.
 
-**[Download the Windows installer](https://github.com/ProteusFR/Basalt-Studio/releases/download/v1.0.4/Basalt-Studio-1.0.4-Setup.exe)** · [Portable ZIP and checksums](https://github.com/ProteusFR/Basalt-Studio/releases/tag/v1.0.4) · [Installation guide](#install)
+**[Download the Windows installer](https://github.com/ProteusFR/Basalt-Studio/releases/download/v1.0.5/Basalt-Studio-1.0.5-Setup.exe)** · [Portable ZIP and checksums](https://github.com/ProteusFR/Basalt-Studio/releases/tag/v1.0.5) · [Installation guide](#install)
 
 Basalt Studio runs on Windows 10 or 11 x64 and requires an NVIDIA Blackwell GPU with compute capability 12.0 and driver branch 580 or newer. The first launch downloads the engine separately.
 
-## New in 1.0.4
+## New in 1.0.5
+
+### Adjustable RAM guard
+
+Open **Models → Library → RAM guard** and enter the system RAM to keep free in MiB. The default is **2048**. Choose **Refresh API** after active requests finish, or start the API as usual. The value is saved and applies to all served models.
+
+For example, with 1506 MiB free, a 1024 MiB guard would be below the available memory. Lowering the threshold leaves less headroom for Windows and may cause slowdowns. **0 disables protection** and can cause the computer to freeze under memory pressure. Use **Reset to 2048 MiB** to restore the default.
+
+This controls Basalt’s `ram-reserve-mib` setting for system memory. GPU memory (VRAM) is separate. Refresh briefly restarts the server on the same port with the same key.
+
+## Earlier changes in 1.0.4
 
 On the **Models** page, change **Context**, **KV cache** or **Vision** while the API is running, then click **Refresh API** next to Vision. **Undo changes** returns the controls to their running values. When the API is off, use Load or Start API as usual.
 
@@ -48,7 +58,7 @@ Copy the base URL and key in Monitor. Send the key as a bearer token in the Auth
 ## Install
 
 1. Use Windows 10 or 11 x64 with an NVIDIA Blackwell GPU reporting compute capability 12.0, a current NVIDIA driver from branch 580 or newer, and enough VRAM and RAM for the chosen pack. Basalt's minimum Windows version is 10 1903. An RTX 50-series desktop card is an example of this GPU generation. AMD, Intel, older NVIDIA GPUs and CPU-only systems cannot run this engine.
-2. Run **Basalt-Studio-1.0.4-Setup.exe**. It installs for your account and creates Start menu and desktop shortcuts. Alternatively, extract the entire app ZIP and run **Basalt Studio.exe** inside the extracted folder. Keep the adjacent files together. Both builds are unsigned. Windows may show an unknown-publisher warning.
+2. Run **Basalt-Studio-1.0.5-Setup.exe**. It installs for your account and creates Start menu and desktop shortcuts. Alternatively, extract the entire app ZIP and run **Basalt Studio.exe** inside the extracted folder. Keep the adjacent files together. Both builds are unsigned. Windows may show an unknown-publisher warning.
 3. Open Studio and choose **Install engine**. Allow about 600 MB of downloads and 2 GiB free for setup. Studio installs Basalt, CUDA 13 cuBLAS and uv locally, then uv sets up Python 3.13 and Basalt’s locked packages. No separate developer tools, CUDA toolkit or Python installation is needed. The NVIDIA graphics driver must already be installed. The app shows Basalt’s diagnostics after setup.
 4. Choose **Models → Import .basalt** or use **Models → Discover**. Check the model card and hardware requirements before choosing Download. The smallest listed pack uses about 13.4 GiB on disk. A pack’s file size does not tell you how much memory it needs. With a split pack, put every part in the same folder and import part 01. Strata packs and raw GGUF files require separate conversion to a Basalt pack.
 5. In **Library**, start with Auto context, automatic KV cache and Vision off. For chat, click **Load** and wait for Model loaded. For API use, check the packs and choose **Start API**. Press Enter to send a message or Shift+Enter for a line break. Use New chat or Ctrl+N for another conversation. Search with Ctrl+F.

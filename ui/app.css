@@ -464,6 +464,14 @@ input:disabled {
   font-size: 13px;
   font-weight: 550;
 }
+.launch .ramGuard {
+  width: 76px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 8px;
+  text-align: right;
+  font: inherit;
+}
 .launch label {
   display: flex;
   align-items: center;
