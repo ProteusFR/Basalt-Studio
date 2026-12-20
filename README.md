@@ -47,6 +47,8 @@ This independent project is unaffiliated with the Basalt and Strata teams.
 
 ## Using the local API
 
+[Connect Claude Code on Windows](docs/claude-code.md) · [API security and privacy](SECURITY.md)
+
 Copy the base URL and key in Monitor. Send the key as a bearer token in the Authorization header unless you disabled authentication. GET /v1/models returns IDs, context lengths and supported reasoning efforts. Use the exact ID as the model field for POST /v1/chat/completions. With one model the ID remains basalt. With several, Studio derives IDs from filenames. For example, with a model named Example.basalt among several packs, a request body could be
 
     {"model":"Example","messages":[{"role":"user","content":"Hello"}],"reasoning_effort":"low","reasoning_budget_tokens":1024,"temperature":0.5}
@@ -72,6 +74,8 @@ Use Node.js 24.12 or newer and npm. From this source directory run `npm ci`, `np
 For the scripted user interface tests run `npm run test:ui` with CHROMIUM set to the Chromium executable. Tests use controlled device and response data. To check the actual desktop bridge, first run `npm run build` then `ELECTRON=/path/to/electron node tests/electron.mjs` on Linux. For optional integration tests set BASALT_TEST_ROOT to an unpacked Linux x64 Basalt 0.10.0 release with its uv environment, and BASALT_ARCHIVES to a folder containing the three original Windows archives named Basalt.zip, cuBLAS.zip and uv.zip. The service test runs the upstream scripted engine without weights. With those variables unset the two integration tests are skipped.
 
 ## Contributors
+
+[Contributing guide](CONTRIBUTING.md) · [Verification notes](VERIFICATION.md)
 
 - **ProteusFR** directed the project and tested Basalt Studio on Windows.
 - **[OpenAI Codex](https://github.com/codex)** helped implement the desktop app, integrate Basalt, write tests and package Windows releases.
