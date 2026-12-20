@@ -83,6 +83,11 @@ Use Node.js 24.12 or newer and npm. From this source directory run `npm ci`, `np
 
 For the scripted user interface tests run `npm run test:ui` with CHROMIUM set to the Chromium executable. Tests use controlled device and response data. To check the actual desktop bridge, first run `npm run build` then `ELECTRON=/path/to/electron node tests/electron.mjs` on Linux. For optional integration tests set BASALT_TEST_ROOT to an unpacked Linux x64 Basalt 0.10.0 release with its uv environment, and BASALT_ARCHIVES to a folder containing the three original Windows archives named Basalt.zip, cuBLAS.zip and uv.zip. The service test runs the upstream scripted engine without weights. With those variables unset the two integration tests are skipped.
 
+## Contributors
+
+- **ProteusFR** directed the project and tested Basalt Studio on Windows.
+- **[OpenAI Codex](https://openai.com/codex/)** helped implement the desktop app, integrate Basalt, write tests and package Windows releases.
+
 ## Credits and licenses
 
 - [Strata](https://github.com/Niko1221/Strata) by Niko1221 and contributors provides the original interface components. [MIT license](licenses/Strata.txt)
