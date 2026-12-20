@@ -1,6 +1,12 @@
 # Basalt Studio 1.0.5
 
-A Windows x64 desktop app for local inference with Basalt 0.10.0. This independent project adapts Strata’s React interface, sidebar, controls, icons, setup illustration and monitoring charts. It uses Electron and a purpose-built Basalt host. The focus is model management, chat, diagnostics and the local API. Strata’s task automation, coding agents, remote access and tools are outside this build.
+**Basalt Studio** is a Windows desktop app for running large language models on your own PC. You can install the engine, download a model and start chatting without using the command line.
+
+[Basalt](https://github.com/jesdga95/basalt) is the inference engine that runs the models and generates replies. Studio uses Basalt 0.10.0, optimized for NVIDIA Blackwell GPUs. It supports quantized models, which use less memory, and can offload parts of supported models to system RAM when they don’t fit entirely in GPU memory.
+
+Basalt Studio adapts the interface from [Strata](https://github.com/Niko1221/Strata). You can adjust context length and memory settings, track generation speed in tokens per second, and monitor GPU usage as you chat.
+
+The built-in server offers OpenAI- and Anthropic-compatible APIs. You can connect tools such as Claude Code to a local model, or make several models available through one address and let Basalt load them on demand.
 
 **[Download the Windows installer](https://github.com/ProteusFR/Basalt-Studio/releases/download/v1.0.5/Basalt-Studio-1.0.5-Setup.exe)** · [Portable ZIP and checksums](https://github.com/ProteusFR/Basalt-Studio/releases/tag/v1.0.5) · [Installation guide](#install)
 
