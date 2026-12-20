@@ -45,6 +45,32 @@ This independent project is unaffiliated with the Basalt and Strata teams.
 3. Choose **Models → Import .basalt** or use **Models → Discover**. Check the model card and hardware requirements before choosing Download. The smallest listed pack uses about 13.4 GiB on disk. A pack’s file size does not tell you how much memory it needs. With a split pack, put every part in the same folder and import part 01. Strata packs and raw GGUF files require separate conversion to a Basalt pack.
 4. In **Library**, start with Auto context, automatic KV cache and Vision off. For chat, click **Load** and wait for Model loaded. For API use, check the packs and choose **Start API**. Press Enter to send a message or Shift+Enter for a line break. Use New chat or Ctrl+N for another conversation. Search with Ctrl+F.
 
+## Using Studio 1.0.7
+
+### Check a model before loading
+
+In **Models → Library**, select **Check fit** beside a local pack. After installing Basalt, choose **Estimate RAM and VRAM**. Studio checks the pack headers, driver and selected GPUs, then asks Basalt to plan the load. With Auto context it plans again at the selected context size. Allow up to a minute.
+
+![Example memory plan with simulated data](docs/screenshots/plan.png)
+
+The estimates show planned host allocations and memory per GPU. Close other GPU workloads before checking. Memory conditions can change, and an estimate does not guarantee a successful load. Vision assumes the pack will be the primary model.
+
+To keep different settings for each pack, adjust Context, KV cache, RAM guard and API defaults, then choose **Check fit → Save current settings**. The button changes to **Profile**. A profile follows the local file path and overrides the shared values on load, API startup and refresh. Stop the API to replace or remove a profile. Vision, GPU selection and the idle timer are shared.
+
+### Manage resources
+
+- **Downloads** — Confirm another download while one runs to queue it. Move a waiting item first or remove it. A pause or failure keeps the unfinished item at the front for retry. Closing Studio clears the waiting list. Partial files remain on disk.
+- **Idle unloading** — In Settings, set **Unload idle models** before starting the API. The default is Never. When the timer expires, Basalt releases the model and keeps the API available. The next request can take longer.
+- **Engine versions** — In Settings, stop the API and choose an engine. Basalt 0.10.0 is recommended. The optional 0.9.0 legacy build installs separately and may lack newer model support. Switch back by selecting the installed version.
+- **Benchmark** — Load the Studio chat model and open Monitor. Run the fixed prompt with no other requests active. Compare results with the same model, engine and context. Each run requests up to 128 tokens at temperature zero. Overall speed includes prompt processing when decode timings are unavailable. The test does not save a chat.
+
+### Personalize and export
+
+- Choose a light or dark theme and a custom accent in Settings. On Windows, enable the tray icon before turning on minimize to tray. Closing the window quits Studio. Startup at sign-in is optional.
+- Export shared settings to JSON and import them while the server is stopped. This excludes credentials, authentication mode, system prompts, chats, model paths, per-file profiles and Windows startup options.
+- Open a conversation and select **Export** for a Markdown transcript. Images and separate reasoning fields are omitted. Review the text before sharing.
+- Studio checks GitHub for a newer published release when the Windows app starts and every 24 hours while running. Disable automatic checks in Settings. No update is installed automatically. Private repositories may return a 404 for anonymous checks.
+
 ## Using the local API
 
 [Connect Claude Code on Windows](docs/claude-code.md) · [API security and privacy](SECURITY.md)

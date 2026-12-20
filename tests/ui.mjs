@@ -51,9 +51,9 @@ try {
                   verdict: "ram",
                   context: 16384,
                   cards: [
-                    { device: 0, used: 29 * 2 ** 30, free: 30 * 2 ** 30 },
+                    { device: 0, used: 14 * 2 ** 30, free: 15 * 2 ** 30 },
                   ],
-                  host: { total: 5 * 2 ** 30, available: 32 * 2 ** 30 },
+                  host: { total: 20 * 2 ** 30, available: 32 * 2 ** 30 },
                 },
               },
             };

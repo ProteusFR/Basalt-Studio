@@ -1,5 +1,11 @@
 # Verification notes
 
+## Release 1.0.7
+
+On Linux, 23 tests passed with the optional original Windows dependency archive test skipped. Chromium tests covered a simulated memory plan, profile controls, accent changes and engine selection. Packaged Electron tests covered IPC, download queue ordering, Markdown export, settings transfer, a scripted benchmark and API model changes. Basalt 0.10.0 accepted an idle-unload configuration with two models. The legacy Windows engine archive matched its pinned digest and extraction layout.
+
+Before public distribution, test on supported Windows hardware. Verify tray restore, sign-in startup, clean installation and upgrade, both runtime installations, model fit estimates against real allocations, idle unload and reload, a real benchmark and a Claude Code request. Check update notifications with a publicly readable release. No GPU performance claims are based on the simulated data.
+
 ## Release 1.0.5
 
 Basalt 0.10.0 accepted two-model configs with 0, 1024, 2048 and 3072 MiB RAM guards. The Electron router test verified the tooltip on hover and keyboard focus, Escape dismissal, the default, disabled warning, reset, undo and a guard-only refresh to 1024 MiB. Both model entries retained the value through further refreshes and an external model switch. The planner test checked explicit zero forwarding. The Linux suite passed 19 tests with the Windows archive test skipped. Chromium UI journeys passed. These checks use scripted engines and do not simulate physical memory pressure on Windows.

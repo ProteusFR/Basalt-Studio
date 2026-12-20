@@ -1,5 +1,13 @@
 # Basalt Studio changelog
 
+## 1.0.7
+
+- Check RAM and per-GPU VRAM estimates, inspect compatibility and save settings for each local model.
+- Queue and reorder downloads, unload idle models automatically and switch between two pinned engine versions.
+- Measure local generation speed in Monitor and open the Claude Code guide from Settings.
+- Export chats as Markdown, transfer shared preferences as JSON and customize accent colors.
+- Enable the Windows tray icon, minimize to tray and startup at sign-in. Studio can notify you of newer published releases.
+
 ## 1.0.6
 
 - Windows packages include the Basalt Studio MIT license alongside the original third-party notices.

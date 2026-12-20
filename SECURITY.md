@@ -8,6 +8,12 @@ Use **Security → Report a vulnerability** on GitHub if available. If GitHub do
 
 Never post API keys, unedited configuration files, chats, model weights, personal file paths or complete logs. If a key has been shared, replace a reusable key in Settings or restart the API for a new session key. Check any clients that stored the old key.
 
+## Update checks and exports
+
+Studio checks the GitHub releases API on Windows at app startup and daily by default. GitHub receives normal request metadata including your IP address. This request contains no chats, keys or model inventory. Turn it off under Settings → Studio updates. Download updates manually from the project release page.
+
+Settings exports contain hardware and generation preferences. Chat exports contain readable conversation text. Neither file is encrypted. Review them before sharing.
+
 ## Protect your PC
 
 - Download Studio from [GitHub Releases](https://github.com/ProteusFR/Basalt-Studio/releases). Releases are unsigned. Compare the SHA-256 hash with the file listed in the same release. A matching hash helps detect corruption but does not authenticate the publisher.
