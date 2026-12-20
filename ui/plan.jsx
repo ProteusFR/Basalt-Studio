@@ -91,10 +91,18 @@ export function ModelPlan({ model, s, run, prefs, setPrefs, active, notice }) {
             {memory && (
               <div className="fitReport">
                 <strong>
-                  {memory.verdict} · {memory.context} tokens · KV {memory.kv}
+                  {{
+                    fits: "Fits in VRAM",
+                    ram: "Needs system RAM",
+                    no: "Does not fit",
+                  }[memory.verdict] || "Planner result"}{" "}
+                  · {memory.context} tokens · KV {memory.kv}
                 </strong>
                 <div>
-                  {result.parts} verified pack part(s) · {memory.why}
+                  {result.parts === 1
+                    ? "Pack header checked"
+                    : result.parts + " pack headers checked"}{" "}
+                  {memory.why}
                 </div>
                 {memory.cards.map((c) => (
                   <div key={c.device}>

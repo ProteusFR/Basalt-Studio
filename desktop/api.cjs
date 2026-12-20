@@ -99,6 +99,12 @@ async function plan(root, model, signal) {
   const data = JSON.parse(stdout);
   if (!data.memory)
     throw Error(data.memory_reason || "Basalt returned no memory estimate.");
+  if (
+    !Array.isArray(data.memory.cards) ||
+    !data.memory.host ||
+    !Number.isFinite(data.memory.host.total)
+  )
+    throw Error("Incomplete plan. Try the recommended engine version.");
   return data.memory;
 }
 async function autoContext(root, model, signal, log) {

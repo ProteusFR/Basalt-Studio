@@ -214,6 +214,25 @@ try {
       text,
     );
   }
+  const output = resolve(home, "export.md");
+  await app.evaluate(({ dialog }, dest) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: dest });
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [dest],
+    });
+  }, output);
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByText("Chat exported").waitFor();
+  assert.match(fs.readFileSync(output, "utf8"), /Can I copy/);
+  const loaded = await page.evaluate(async (saved) => {
+    const x = await window.studio.run("exportSettings", saved);
+    if (!x.data) throw Error(x.error);
+    return (await window.studio.run("importSettings")).data;
+  }, saved);
+  assert.deepEqual(loaded.apiDefaults, saved.apiDefaults);
+  assert.equal(loaded.auth, undefined);
+  assert.equal(loaded.apiModels, undefined);
   const result = await page.evaluate(async () => {
     const chat = {
       id: crypto.randomUUID(),

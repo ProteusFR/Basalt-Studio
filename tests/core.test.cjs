@@ -546,7 +546,7 @@ test(
       `#!/usr/bin/env node
 const args=process.argv.slice(2);
 require("node:fs").writeFileSync("args.json",JSON.stringify(args));
-console.log(JSON.stringify({memory:{kv:"fp8",largest_context:{fp8:{starts:60000,fits:18000}}}}));
+console.log(JSON.stringify({memory:{cards:[],host:{total:0},kv:"fp8",largest_context:{fp8:{starts:60000,fits:18000}}}}));
 `,
       { mode: 0o700 },
     );

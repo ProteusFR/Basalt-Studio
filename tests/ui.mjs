@@ -20,6 +20,8 @@ try {
   await page.addInitScript((packs) => {
     const state = {
       version: "0.10.0",
+      versions: ["0.10.0", "0.9.0"],
+      installedVersions: ["0.10.0"],
       ready: false,
       library: { dir: "C:\\Users\\Test\\Basalt Models", items: [] },
       engine: { phase: "idle" },
@@ -38,6 +40,22 @@ try {
           case "load":
             return {
               data: { state: structuredClone(state), packs, history: [] },
+            };
+          case "estimate":
+            return {
+              data: {
+                parts: 1,
+                guard: 2048,
+                memory: {
+                  kv: "fp8",
+                  verdict: "ram",
+                  context: 16384,
+                  cards: [
+                    { device: 0, used: 29 * 2 ** 30, free: 30 * 2 ** 30 },
+                  ],
+                  host: { total: 5 * 2 ** 30, available: 32 * 2 ** 30 },
+                },
+              },
             };
           case "copy":
             window.copied = arg;
@@ -194,8 +212,21 @@ try {
     .getByRole("heading", { name: "API defaults" })
     .evaluate((el) => el.scrollIntoView());
   await shot("defaults");
+  await click("Accent #2463d7");
+  await page.waitForFunction(
+    () =>
+      document.documentElement.style.getPropertyValue("--st-accent") ===
+      "#2463d7",
+  );
+  await click("Reset accent");
+  await page.getByLabel("Engine version").selectOption("0.9.0");
+  await button("Install and switch").waitFor();
+  await page.getByLabel("Engine version").selectOption("0.10.0");
   await click("Models");
   await click("Check fit");
+  await click("Estimate RAM and VRAM");
+  await page.getByText(/Needs system RAM/).waitFor();
+  await shot("plan");
   await click("Save current settings");
   await click("Remove profile");
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
