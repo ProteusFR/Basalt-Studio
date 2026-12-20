@@ -93,7 +93,34 @@ function terminate(child) {
   child.kill();
 }
 
-async function install(root, signal, report) {
+const versions = [version, "0.9.0"];
+function releaseFor(selected) {
+  if (!versions.includes(selected)) throw Error("Unknown Basalt version.");
+  if (selected === version) return { folder, dependencies, selectors };
+  const name = "basalt-v0.9.0-windows-x64";
+  return {
+    folder: name,
+    dependencies: [
+      {
+        file: "Basalt.zip",
+        url:
+          "https://github.com/jesdga95/basalt/releases/download/v0.9.0/" +
+          name +
+          ".zip",
+        bytes: 96839802,
+        sha256:
+          "7fef245fec8d8a5e75df2b5723fc55007305eed248485e1001aec667b23b5685",
+      },
+      ...dependencies.slice(1),
+    ],
+    selectors: [
+      (s) => (s.startsWith(name + "/") ? s.slice(name.length + 1) : null),
+      ...selectors.slice(1),
+    ],
+  };
+}
+async function install(root, signal, report, version = "0.10.0") {
+  const { dependencies, selectors } = releaseFor(version);
   await fs.promises.mkdir(root, { recursive: true });
   const cache = path.join(root, "downloads");
   if ((await space(root)) < 2 * 2 ** 30)
@@ -207,6 +234,8 @@ async function hardware() {
   return { gpus, total: os.totalmem(), free: os.freemem(), time: Date.now() };
 }
 module.exports = {
+  versions,
+  releaseFor,
   version,
   folder,
   dependencies,

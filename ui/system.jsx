@@ -19,6 +19,7 @@ import {
 } from "./common";
 export function Settings({ s, run, prefs, setPrefs, notice }) {
   const [replace, confirm] = useState(false);
+  const [target, pick] = useState("");
   const api = prefs.apiDefaults;
   const setField = (key, value) =>
     setPrefs({ apiDefaults: { ...api, [key]: value } });
@@ -36,6 +37,43 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
               {s.ready ? "Installed" : "Setup required"}
             </span>
           </div>
+          {s.versions && (
+            <>
+              <div className="row wrap">
+                <label className="grow">
+                  Engine version{" "}
+                  <select
+                    disabled={disabled}
+                    value={target || s.version}
+                    onChange={(ev) => pick(ev.target.value)}
+                  >
+                    {s.versions.map((v, i) => (
+                      <option key={v} value={v}>
+                        {v} · {i ? "Legacy" : "Recommended"}
+                        {s.installedVersions.includes(v) ? " · installed" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Btn
+                  size="sm"
+                  disabled={disabled || !target || target === s.version}
+                  onClick={() =>
+                    run("switchRuntime", { version: target, port: prefs.port })
+                  }
+                >
+                  {s.installedVersions.includes(target)
+                    ? "Switch engine"
+                    : "Install and switch"}
+                </Btn>
+              </div>
+              <p className="small">
+                Versions install side by side. Stop the API before switching.
+                Legacy builds may lack support for newer packs. Allow 2 GiB free
+                for setup.
+              </p>
+            </>
+          )}
           <Hardware s={s} run={run} />
           <Checks checks={s.checks} />
           <div className="row wrap">

@@ -18,8 +18,9 @@ const { persistentKey } = require("./api.cjs");
 const { inspect, Engine } = require("./engine.cjs");
 const { download, space } = require("./download.cjs");
 const {
-  version,
-  folder,
+  version: preferred,
+  versions,
+  releaseFor,
   installed,
   install,
   doctor,
@@ -60,7 +61,10 @@ const profile = path.join(
   process.env.LOCALAPPDATA || app.getPath("appData"),
   "Basalt Studio",
 );
-const root = path.join(profile, folder);
+const versionPath = path.join(profile, "runtime-version.json");
+const rootFor = (v) => path.join(profile, releaseFor(v).folder);
+let version = preferred,
+  root = rootFor(version);
 const chats = path.join(profile, "chats");
 const settings = path.join(profile, "library.json");
 app.setPath("userData", profile);
@@ -144,6 +148,8 @@ const snapshot = () => ({
   checks,
   ready,
   version,
+  versions,
+  installedVersions: versions.filter((v) => installed(rootFor(v))),
   library,
   engine: engine.state,
   logs: engine.logs.slice(-50),
@@ -367,11 +373,34 @@ async function run(name, arg) {
       error = null;
       update();
       return;
+    case "switchRuntime": {
+      const target = arg.version,
+        dest = rootFor(target);
+      if (engine.refreshOp || (engine.closing && engine.child))
+        throw Error("Wait for the engine to stop.");
+      return work("Basalt " + target, async (signal, report) => {
+        if (engine.closing) await engine.closing;
+        signal.throwIfAborted();
+        if (!installed(dest)) await install(dest, signal, report, target);
+        signal.throwIfAborted();
+        report("Checking Basalt " + target);
+        const result = await doctor(dest, library.dir, [
+          "--port",
+          String(arg.port),
+        ]);
+        signal.throwIfAborted();
+        save(versionPath, target);
+        version = target;
+        root = dest;
+        engine = new Engine(root, profile, update);
+        checks = result;
+      });
+    }
     case "setup":
     case "doctor":
       return work("Basalt " + version, async (signal, report) => {
         checks = null;
-        if (name === "setup") await install(root, signal, report);
+        if (name === "setup") await install(root, signal, report, version);
         signal.throwIfAborted();
         ready = installed(root);
         report("Checking the driver, GPU and server");
@@ -592,7 +621,7 @@ async function run(name, arg) {
         releases: "https://github.com/ProteusFR/Basalt-Studio/releases/latest",
         claude:
           "https://github.com/ProteusFR/Basalt-Studio/blob/main/docs/claude-code.md",
-        basalt: "https://github.com/jesdga95/basalt/tree/v0.10.0",
+        basalt: "https://github.com/jesdga95/basalt/tree/v" + version,
         strata: "https://github.com/Niko1221/Strata",
         driver: "https://www.nvidia.com/en-us/drivers/",
         cuda: "https://docs.nvidia.com/cuda/eula/index.html",
@@ -608,6 +637,13 @@ async function run(name, arg) {
 }
 async function boot() {
   fs.mkdirSync(chats, { recursive: true });
+  if (fs.existsSync(versionPath)) {
+    const selected = JSON.parse(fs.readFileSync(versionPath, "utf8"));
+    if (versions.includes(selected)) {
+      version = selected;
+      root = rootFor(version);
+    }
+  }
   const stored = fs.existsSync(settings)
     ? JSON.parse(fs.readFileSync(settings, "utf8"))
     : { dir: path.join(app.getPath("home"), "Basalt Models"), items: [] };

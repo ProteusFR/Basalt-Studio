@@ -71,3 +71,19 @@ test("portable preferences omit secrets and reject malformed fields", () => {
     "# Test\n\n## You\n\n[Image omitted]\n\nhello\n",
   );
 });
+test("managed engines use separate directories, fixed archive checksums and matching extraction roots", () => {
+  const { releaseFor, versions } = require("../desktop/runtime.cjs");
+  assert.throws(() => releaseFor("../other"));
+  for (const v of versions) {
+    const spec = releaseFor(v),
+      zip = spec.dependencies[0];
+    assert.equal(spec.folder, "basalt-v" + v + "-windows-x64");
+    assert.ok(zip.url.endsWith("/v" + v + "/" + spec.folder + ".zip"));
+    assert.match(zip.sha256, /^[a-f0-9]{64}$/);
+    assert.equal(
+      spec.selectors[0](spec.folder + "/bin/basalt.exe"),
+      "bin/basalt.exe",
+    );
+    assert.equal(spec.selectors[0]("other/bin/basalt.exe"), null);
+  }
+});
