@@ -4,6 +4,8 @@ const {
   dialog,
   ipcMain,
   Menu,
+  Tray,
+  nativeImage,
   shell,
   clipboard,
   safeStorage,
@@ -67,6 +69,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => {
+    win?.show();
     win?.restore();
     win?.focus();
   });
@@ -95,7 +98,44 @@ const send = (event) => {
   if (win && !win.isDestroyed() && !win.webContents.isDestroyed())
     win.webContents.send("update", event);
 };
+let tray,
+  minimizeToTray = false;
+const windows = process.platform === "win32";
+function setupTray(enabled, minimize) {
+  if (!windows) return;
+  if (enabled && !tray) {
+    const icon = nativeImage.createFromPath(path.join(__dirname, "tray.png"));
+    if (icon.isEmpty()) throw Error("Tray icon unavailable.");
+    tray = new Tray(icon);
+    const show = () => {
+      win.show();
+      win.restore();
+      win.focus();
+    };
+    tray.setToolTip("Basalt Studio");
+    tray.on("click", show);
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: "Show Basalt Studio", click: show },
+        {
+          label: "Quit",
+          click: () => {
+            show();
+            win.close();
+          },
+        },
+      ]),
+    );
+  } else if (!enabled && tray) {
+    tray.destroy();
+    tray = null;
+  }
+  minimizeToTray = !!tray && !!minimize;
+}
+const { portable, newer, transcript } = require("./options.cjs");
 const snapshot = () => ({
+  windows,
+  startup: windows && app.getLoginItemSettings().openAtLogin,
   device,
   checks,
   ready,
@@ -197,6 +237,63 @@ function chatPath(id) {
 }
 async function run(name, arg) {
   switch (name) {
+    case "startup":
+      if (!windows) throw Error("Windows only.");
+      app.setLoginItemSettings({ openAtLogin: arg === true });
+      update();
+      return;
+    case "tray":
+      setupTray(arg.enabled, arg.minimize);
+      return;
+    case "updates": {
+      const response = await fetch(
+        "https://api.github.com/repos/ProteusFR/Basalt-Studio/releases/latest",
+        {
+          signal: AbortSignal.timeout(9000),
+          redirect: "error",
+          headers: { "User-Agent": "Basalt-Studio" },
+        },
+      );
+      if (!response.ok)
+        throw Error(
+          "Update check unavailable (GitHub " + response.status + ").",
+        );
+      const { tag_name } = await response.json();
+      return { tag: tag_name, newer: newer(app.getVersion(), tag_name) };
+    }
+    case "exportSettings":
+    case "exportChat": {
+      const chat = name === "exportChat";
+      const text = chat
+        ? transcript(arg)
+        : JSON.stringify(
+            { format: "Basalt-Studio-1", settings: portable(arg) },
+            null,
+            2,
+          );
+      const ext = chat ? "md" : "json";
+      const result = await dialog.showSaveDialog(win, {
+        defaultPath: chat ? "Studio-chat.md" : "Studio-settings.json",
+        filters: [{ name: chat ? "Markdown" : "JSON", extensions: [ext] }],
+      });
+      if (result.canceled) return false;
+      await fs.promises.writeFile(result.filePath, text, "utf8");
+      return true;
+    }
+    case "importSettings": {
+      const pick = await dialog.showOpenDialog(win, {
+        properties: ["openFile"],
+        filters: [{ name: "Studio settings", extensions: ["json"] }],
+      });
+      if (pick.canceled) return false;
+      const file = pick.filePaths[0];
+      if (fs.statSync(file).size > 65536)
+        throw Error("Settings file too large.");
+      const data = JSON.parse(await fs.promises.readFile(file, "utf8"));
+      if (data?.format !== "Basalt-Studio-1")
+        throw Error("Choose an exported Studio settings file.");
+      return portable(data.settings);
+    }
     case "load": {
       const history = [];
       for (const file of fs
@@ -398,6 +495,9 @@ async function run(name, arg) {
     }
     case "docs": {
       const urls = {
+        releases: "https://github.com/ProteusFR/Basalt-Studio/releases/latest",
+        claude:
+          "https://github.com/ProteusFR/Basalt-Studio/blob/main/docs/claude-code.md",
         basalt: "https://github.com/jesdga95/basalt/tree/v0.10.0",
         strata: "https://github.com/Niko1221/Strata",
         driver: "https://www.nvidia.com/en-us/drivers/",
@@ -456,6 +556,13 @@ async function boot() {
     } catch (e) {
       return { error: e.message };
     }
+  });
+  win.on("minimize", () => {
+    if (minimizeToTray && tray) win.hide();
+  });
+  win.on("closed", () => {
+    tray?.destroy();
+    tray = null;
   });
   win.on("close", (event) => {
     if (!quitting && (task || engine.child)) {

@@ -1,3 +1,4 @@
+import { Preferences } from "./preferences";
 import { useState } from "react";
 import fields from "../desktop/defaults.json";
 import { ReferenceSpark } from "./strata/chart";
@@ -63,6 +64,9 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
         </section>
         <section className="st-card">
           <h2>Local server</h2>
+          <button className="link" onClick={() => run("docs", "claude")}>
+            Connect Claude Code ↗
+          </button>
           <label className="formrow">
             <div>
               <strong>Unload idle models</strong>
@@ -318,6 +322,7 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
             />
           </label>
         </section>
+        <Preferences {...{ prefs, setPrefs, s, run, notice, disabled }} />
         <div className="row small about">
           Basalt Studio 1.0.6 · Independent desktop app using{" "}
           <button className="link" onClick={() => run("docs", "basalt")}>

@@ -75,8 +75,61 @@ function App() {
   }
   useEffect(() => {
     document.documentElement.dataset.theme = prefs.theme;
+    const style = document.documentElement.style;
+    for (const name of [
+      "accent",
+      "accent-hover",
+      "accent-text",
+      "accent-tint",
+      "accent-ink",
+    ])
+      style.removeProperty("--st-" + name);
+    if (prefs.accent) {
+      const c = prefs.accent;
+      const rgb = c
+        .slice(1)
+        .match(/../g)
+        .map((x) => parseInt(x, 16) / 255)
+        .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      const light = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722 > 0.179;
+      style.setProperty("--st-accent", c);
+      style.setProperty("--st-accent-ink", light ? "#000" : "#fff");
+      style.setProperty(
+        "--st-accent-hover",
+        "color-mix(in srgb," + c + " 88%," + (light ? "white" : "black") + ")",
+      );
+      style.setProperty(
+        "--st-accent-text",
+        "color-mix(in srgb," + c + " 55%,var(--st-ink))",
+      );
+      style.setProperty(
+        "--st-accent-tint",
+        "color-mix(in srgb," + c + " 14%,var(--st-surface))",
+      );
+    }
     localStorage.setItem("prefs", JSON.stringify(prefs));
   }, [prefs]);
+  const [upgrade, setUpgrade] = useState(null);
+  useEffect(() => {
+    if (s?.windows)
+      run("tray", { enabled: prefs.tray, minimize: prefs.minimize });
+  }, [s?.windows, prefs.tray, prefs.minimize]);
+  useEffect(() => {
+    if (!s?.windows || prefs.autoUpdates === false) return;
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const r = await run("updates", null, true);
+        if (!cancelled && r?.newer) setUpgrade(r.tag);
+      } catch {}
+    };
+    check();
+    const t = setInterval(check, 86400000);
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+    };
+  }, [s?.windows, prefs.autoUpdates]);
   async function run(name, arg, propagate = false) {
     try {
       const answer = await window.studio.run(name, arg);
@@ -391,6 +444,18 @@ function App() {
           ) : (
             page !== "Monitor" && <Status engine={e} />
           )}
+          {page === "Chat" && chat.messages.length > 0 && (
+            <Btn
+              size="sm"
+              disabled={streaming}
+              title="Save messages as Markdown without images or reasoning"
+              onClick={async () => {
+                if (await run("exportChat", chat)) notice("Chat exported");
+              }}
+            >
+              Export
+            </Btn>
+          )}
           {active && page !== "Monitor" && (
             <IconBtn name="stop" title="Stop API" onClick={() => run("stop")} />
           )}
@@ -446,6 +511,14 @@ function App() {
           setStreaming={setStreaming}
           visible={page === "Chat"}
         />
+        {upgrade && !toast && (
+          <div className="toast row" role="status">
+            <button onClick={() => run("docs", "releases")}>
+              Studio {upgrade} available · View release
+            </button>
+            <button onClick={() => setUpgrade(null)}>Dismiss</button>
+          </div>
+        )}
         {toast && (
           <div className="toast" role="status">
             {toast}
