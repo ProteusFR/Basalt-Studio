@@ -1,5 +1,5 @@
 import { ModelPlan } from "./plan";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import {
   Btn,
   Icon,
@@ -151,8 +151,27 @@ export function Models({
   const [link, setLink] = useState(""),
     [remote, setRemote] = useState(null),
     [looking, busyLookup] = useState(false);
+  const [cache, setCache] = useState(null);
   const catalog = remote ?? packs;
   const id = (p) => (remote ? p : p.file);
+  const choiceId = choice && id(choice);
+  const modelDir = s.library.dir;
+  const checkingCache =
+    choice && (cache?.choice !== choice || cache.dir !== modelDir);
+  const hasCache = !checkingCache && cache?.found;
+  useEffect(() => {
+    if (!choice) {
+      setCache(null);
+      return;
+    }
+    let current = true;
+    run("checkCache", choiceId).then((found) => {
+      if (current) setCache({ choice, dir: modelDir, found });
+    });
+    return () => {
+      current = false;
+    };
+  }, [choice, choiceId, modelDir]);
   const owned = (p) =>
     s.library.items.some(
       (m) =>
@@ -163,20 +182,11 @@ export function Models({
   const remaining = (p) => Math.max(0, p.bytes - partial(p));
   const tooLarge = (p) =>
     s.free != null && remaining(p) > 0 && s.free < remaining(p) + 64 * 2 ** 20;
+  const needsSpace = choice && !owned(choice) && !hasCache && tooLarge(choice);
   const showLibrary = () => {
     search("");
     if (downloads) go("Models");
   };
-  const lastJob = useRef(null);
-  useEffect(() => {
-    if (s.job?.model) lastJob.current = s.job.label;
-    if (!s.job && lastJob.current) {
-      const file = lastJob.current;
-      lastJob.current = null;
-      if (!s.error && s.library.items.some((m) => m.name + ".basalt" === file))
-        showLibrary();
-    }
-  }, [s.job?.label]);
   const list = (tab === "Library" ? s.library.items : catalog).filter((m) =>
     (m.name || m.file).toLowerCase().includes(query.trim().toLowerCase()),
   );
@@ -758,7 +768,9 @@ export function Models({
                   " saved. " +
                   bytes(remaining(choice)) +
                   " remaining. "
-                : "This pack needs " + gib(choice.bytes) + " of disk space. "}
+                : "Downloading this pack needs " +
+                  gib(choice.bytes) +
+                  " of disk space. "}
               Check the hardware requirements and license on its model card
               before downloading.
             </p>
@@ -787,7 +799,14 @@ export function Models({
                 </div>
               )}
             <Folder s={s} run={run} />
-            {tooLarge(choice) && !owned(choice) && (
+            {hasCache && !owned(choice) && (
+              <p>
+                Studio found a possible match in the Hugging Face cache. It
+                will verify the file and use it in place if it matches.
+                Otherwise, Studio will try to download the pack.
+              </p>
+            )}
+            {!checkingCache && needsSpace && (
               <div className="warning">
                 Not enough free space. Choose a folder on another drive.
               </div>
@@ -800,7 +819,8 @@ export function Models({
                 disabled={
                   (busy && !s.job?.model) ||
                   s.library.scanning ||
-                  (!owned(choice) && tooLarge(choice))
+                  checkingCache ||
+                  needsSpace
                 }
                 variant="primary"
                 onClick={() => {
@@ -811,11 +831,15 @@ export function Models({
               >
                 {owned(choice)
                   ? "In library"
-                  : s.job?.model || s.paused
-                    ? "Add to queue"
-                    : partial(choice)
-                      ? "Resume download"
-                      : "Download " + gib(choice.bytes)}
+                  : checkingCache
+                    ? "Checking cache…"
+                    : s.job?.model || s.paused
+                      ? "Add to queue"
+                      : hasCache
+                        ? "Verify cached pack"
+                        : partial(choice)
+                          ? "Resume download"
+                          : "Download " + gib(choice.bytes)}
               </Btn>
             </div>
           </Dialog>

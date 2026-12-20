@@ -180,4 +180,4 @@ function extract(file, root, select, signal) {
     });
   });
 }
-module.exports = { download, extract, space };
+module.exports = { download, extract, space, verify };

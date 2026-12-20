@@ -1,5 +1,13 @@
 # Verification notes
 
+## Release 1.0.8
+
+On Windows, the core suite passed 20 tests with five optional integrations skipped because their fixtures were unavailable. Browser UI journeys and packaged Electron tests passed. The packaged app reused synthetic cache entries from the default and custom cache locations, retained the library after restart, fell back to download for a damaged entry, and blocked a download with insufficient disk space. The 1.0.8 installer upgraded a clean 1.0.7 installation in a temporary directory, and the uninstaller removed the test installation and shortcuts.
+
+On an RTX 5090, the installed 1.0.8 app verified the actual 55.1 GiB Mistral and 18.0 GiB Muse packs from an isolated cache with no duplicate model files or model downloads. Muse passed a fit check, loaded on Basalt 0.10.0 and answered a chat request. The 1.0.8 release candidate also installed and ran Basalt 0.9.0, reused the cached Mistral pack, and loaded and chatted with Qwen4. Basalt 0.9.0 reported Muse as unsupported and could not estimate Mistral without loading it. Mistral inference and the reporter's cache have not been tested.
+
+The Windows packaging path was corrected and tested on Windows. The existing Linux packaging path remains in use for the GitHub release workflow; it was not run locally.
+
 ## Release 1.0.7
 
 On Linux, 23 tests passed with the optional original Windows dependency archive test skipped. Chromium tests covered a simulated memory plan, profile controls, accent changes and engine selection. Packaged Electron tests covered IPC, download queue ordering, Markdown export, settings transfer, a scripted benchmark and API model changes. Basalt 0.10.0 accepted an idle-unload configuration with two models. The legacy Windows engine archive matched its pinned digest and extraction layout.

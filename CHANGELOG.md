@@ -1,5 +1,10 @@
 # Basalt Studio changelog
 
+## 1.0.8
+
+- Reuse verified matching model packs from the Hugging Face Hub cache without another download.
+- Recognize stable updates after running a test release.
+
 ## 1.0.7
 
 - Check RAM and per-GPU VRAM estimates, inspect compatibility and save settings for each local model.

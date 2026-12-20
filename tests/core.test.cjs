@@ -7,6 +7,7 @@ const { createHash } = require("node:crypto");
 const { setTimeout: wait } = require("node:timers/promises");
 const { download, extract } = require("../desktop/download.cjs");
 const { inspect, config, stream, Engine } = require("../desktop/engine.cjs");
+const { reuseCachedPack } = require("../desktop/hf-cache.cjs");
 const {
   selectors,
   dependencies,
@@ -168,6 +169,52 @@ test("resumes transfers, restarts on a full response and discards bad checksums"
     assert.equal(fs.existsSync(file + ".part"), false);
   }
   assert.deepEqual(requests, Array(3).fill("bytes=2000-"));
+});
+test("reuses only verified packs from Hugging Face snapshots", async (t) => {
+  const dir = tmp(t);
+  const hub = path.join(dir, "hub");
+  const models = path.join(dir, "Basalt Models");
+  const previous = process.env.HF_HUB_CACHE;
+  process.env.HF_HUB_CACHE = hub;
+  t.after(() => {
+    if (previous === undefined) delete process.env.HF_HUB_CACHE;
+    else process.env.HF_HUB_CACHE = previous;
+  });
+
+  const bytes = model();
+  const spec = {
+    repo: "jesdga/Mistral-5-Nano-Basalt",
+    revision: "a".repeat(40),
+    file: "Mistral-5-Nano-Preview-MXFP4.basalt",
+    bytes: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+  };
+  const snapshot = (revision) =>
+    path.join(hub, "models--jesdga--Mistral-5-Nano-Basalt", "snapshots", revision);
+  const pinned = snapshot(spec.revision);
+  const other = snapshot("b".repeat(40));
+  fs.mkdirSync(pinned, { recursive: true });
+  fs.mkdirSync(other, { recursive: true });
+  const pinnedFile = path.join(pinned, spec.file);
+  const otherFile = path.join(other, spec.file);
+  const reuse = (signal = new AbortController().signal) =>
+    reuseCachedPack(models, spec, signal, () => {});
+
+  const damaged = Buffer.from(bytes);
+  damaged[damaged.length - 1] = 1;
+  fs.writeFileSync(pinnedFile, damaged);
+  fs.writeFileSync(otherFile, bytes.subarray(0, 64));
+  assert.equal(await reuse(), null);
+  assert.deepEqual(fs.readFileSync(pinnedFile), damaged);
+  fs.writeFileSync(otherFile, bytes);
+  assert.equal(await reuse(), otherFile);
+  assert.equal(fs.existsSync(models), false);
+  fs.writeFileSync(pinnedFile, bytes);
+  assert.equal(await reuse(), pinnedFile);
+  await assert.rejects(reuse(AbortSignal.abort()), { name: "AbortError" });
+  fs.mkdirSync(models);
+  fs.writeFileSync(path.join(models, spec.file), bytes);
+  assert.equal(await reuse(), null);
 });
 const basalt = process.env.BASALT_TEST_ROOT;
 test(

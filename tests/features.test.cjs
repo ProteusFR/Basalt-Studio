@@ -34,6 +34,10 @@ test("compare published versions numerically", () => {
   assert.ok(newer("1.0.9", "v1.0.10"));
   assert.ok(!newer("1.0.9", "v1.0.9"));
   assert.ok(!newer("1.0.9", "v1.1.0-beta"));
+  assert.ok(!newer("1.0.8-rc.1", "v1.0.7"));
+  assert.ok(newer("1.0.8-rc.1", "v1.0.8"));
+  assert.ok(newer("1.0.8-rc.1", "v1.0.9"));
+  assert.ok(!newer("invalid", "v1.0.9"));
 });
 test("portable preferences omit secrets and reject malformed fields", () => {
   const input = {

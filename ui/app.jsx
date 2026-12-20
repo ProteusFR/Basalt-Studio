@@ -147,6 +147,14 @@ function App() {
     const off = window.studio.listen((envelope) => {
       if (envelope.delta) incoming.current?.(envelope.delta);
       if (envelope.state) state(envelope.state);
+      if (envelope.modelAdded) {
+        go((current) => (current === "Download models" ? "Models" : current));
+        notice(
+          envelope.modelAdded.cached
+            ? "Model reused from the Hugging Face cache"
+            : "Model added to Library",
+        );
+      }
     });
     run("load").then((data) => {
       if (!data) return;
@@ -172,18 +180,6 @@ function App() {
         d,
       ]);
   }, [s?.device?.time]);
-  const last = useRef();
-  useEffect(() => {
-    const prev = last.current;
-    if (
-      prev &&
-      !s?.job &&
-      !s?.error &&
-      s?.library.items.some((m) => m.name + ".basalt" === prev)
-    )
-      notice("Model added to Library");
-    last.current = s?.job?.label;
-  }, [s?.job?.label]);
   function newChat() {
     if (streaming) {
       notice("Stop the current reply first.");
