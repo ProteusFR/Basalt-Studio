@@ -39,6 +39,7 @@ const defaults = {
   prompt: "",
   temperature: null,
   theme: "light",
+  autoUpdates: false,
 };
 const pages = [
   ["Models", "models"],
@@ -115,7 +116,7 @@ function App() {
       run("tray", { enabled: prefs.tray, minimize: prefs.minimize });
   }, [s?.windows, prefs.tray, prefs.minimize]);
   useEffect(() => {
-    if (!s?.windows || prefs.autoUpdates === false) return;
+    if (!s?.windows || !prefs.autoUpdates) return;
     let cancelled = false;
     const check = async () => {
       try {

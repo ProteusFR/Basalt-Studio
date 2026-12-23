@@ -20,6 +20,7 @@ import {
 export function Settings({ s, run, prefs, setPrefs, notice }) {
   const [replace, confirm] = useState(false);
   const [target, pick] = useState("");
+  const [engineStatus, setEngineStatus] = useState("");
   const api = prefs.apiDefaults;
   const setField = (key, value) =>
     setPrefs({ apiDefaults: { ...api, [key]: value } });
@@ -49,7 +50,12 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
                   >
                     {s.versions.map((v, i) => (
                       <option key={v} value={v}>
-                        {v} · {i ? "Legacy" : "Recommended"}
+                        {v} ·{" "}
+                        {v === s.recommended
+                          ? "Recommended"
+                          : i < s.versions.indexOf(s.recommended)
+                            ? "New"
+                            : "Legacy"}
                         {s.installedVersions.includes(v) ? " · installed" : ""}
                       </option>
                     ))}
@@ -69,9 +75,29 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
               </div>
               <p className="small">
                 Versions install side by side. Stop the API before switching.
-                Legacy builds may lack support for newer packs. Allow 2 GiB free
-                for setup.
+                Legacy builds may lack support for newer packs. New builds came
+                out after this Studio release and have not been tested with it.
+                Allow 2 GiB free for setup.
               </p>
+              <div className="row wrap">
+                <Btn
+                  size="sm"
+                  onClick={async () => {
+                    setEngineStatus("Checking…");
+                    const latest = await run("engineUpdates");
+                    if (!latest) return setEngineStatus("Check unavailable");
+                    if (latest === s.version)
+                      return setEngineStatus("You have the newest engine");
+                    pick(latest);
+                    setEngineStatus("Basalt " + latest + " available");
+                  }}
+                >
+                  Check for engine updates
+                </Btn>
+                <span className="small" role="status">
+                  {engineStatus}
+                </span>
+              </div>
             </>
           )}
           <Hardware s={s} run={run} />
@@ -362,7 +388,7 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
         </section>
         <Preferences {...{ prefs, setPrefs, s, run, notice, disabled }} />
         <div className="row small about">
-          Basalt Studio 1.0.8 · Independent desktop app using{" "}
+          Basalt Studio 1.0.9 · Independent desktop app using{" "}
           <button className="link" onClick={() => run("docs", "basalt")}>
             Basalt
           </button>{" "}

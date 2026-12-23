@@ -1,5 +1,13 @@
 # Verification notes
 
+## Release 1.0.9
+
+The packaged 1.0.9 builds ran on GitHub's Windows runners, which have no NVIDIA GPU. A fresh portable copy created `Basalt Models` beside the executable, saved a small synthetic download there and found it again after the whole folder was moved. A portable 1.0.8 profile with a real Basalt 0.10.0 installation, a synthetic pack and a chat kept all three after switching to portable 1.0.9. Studio then found Basalt 0.11.0 through the GitHub API, installed it beside 0.10.0 and switched to it. Portable 1.0.8 could still open that profile. The 0.11.0 installation passed the scripted engine smoke test in `tests/windows.cjs`. The 1.0.9 installer upgraded 1.0.8, kept the default model folder and an explicit choice to check for updates, and uninstalled cleanly.
+
+A simulated later engine release, built by renaming the 0.11.0 archive, was discovered, installed and still selected after a restart. No real release after 0.11.0 exists yet, so compatibility with later engines is unknown.
+
+On Linux, the core tests passed against the Basalt 0.10.0 and 0.11.0 releases with their scripted engine. Chromium UI journeys, the packaged Electron test and the router test on 0.11.0 also passed. No test loaded real model weights or ran inference on a GPU with Basalt 0.11.0.
+
 ## Release 1.0.8
 
 On Windows, the core suite passed 20 tests with five optional integrations skipped because their fixtures were unavailable. Browser UI journeys and packaged Electron tests passed. The packaged app reused synthetic cache entries from the default and custom cache locations, retained the library after restart, fell back to download for a damaged entry, and blocked a download with insufficient disk space. The 1.0.8 installer upgraded a clean 1.0.7 installation in a temporary directory, and the uninstaller removed the test installation and shortcuts.

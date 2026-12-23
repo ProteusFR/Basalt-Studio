@@ -19,9 +19,11 @@ try {
   });
   await page.addInitScript((packs) => {
     const state = {
-      version: "0.10.0",
-      versions: ["0.10.0", "0.9.0"],
-      installedVersions: ["0.10.0"],
+      version: "0.11.0",
+      versions: ["0.11.0", "0.10.0", "0.9.0"],
+      recommended: "0.11.0",
+      installedVersions: ["0.11.0"],
+      windows: true,
       ready: false,
       library: { dir: "C:\\Users\\Test\\Basalt Models", items: [] },
       engine: { phase: "idle" },
@@ -57,6 +59,13 @@ try {
                 },
               },
             };
+          case "updates":
+            window.updateChecks = (window.updateChecks || 0) + 1;
+            return { data: { tag: "v9.9.9", newer: true } };
+          case "engineUpdates":
+            state.versions = ["0.12.0", ...state.versions];
+            update();
+            return { data: "0.12.0" };
           case "copy":
             window.copied = arg;
             return { data: true };
@@ -221,7 +230,30 @@ try {
   await click("Reset accent");
   await page.getByLabel("Engine version").selectOption("0.9.0");
   await button("Install and switch").waitFor();
-  await page.getByLabel("Engine version").selectOption("0.10.0");
+  await page.getByLabel("Engine version").selectOption("0.11.0");
+  const options = () =>
+    page.getByLabel("Engine version").locator("option").allTextContents();
+  assert.deepEqual(await options(), [
+    "0.11.0 · Recommended · installed",
+    "0.10.0 · Legacy",
+    "0.9.0 · Legacy",
+  ]);
+  await click("Check for engine updates");
+  await page.getByText("Basalt 0.12.0 available").waitFor();
+  assert.equal((await options())[0], "0.12.0 · New");
+  assert.equal(await page.getByLabel("Engine version").inputValue(), "0.12.0");
+  await button("Install and switch").waitFor();
+  await shot("engine");
+  await page.getByLabel("Engine version").selectOption("0.11.0");
+  // Studio must not contact GitHub until the user turns this on.
+  const auto = page.getByLabel("Check GitHub at startup and once a day");
+  assert.equal(await auto.isChecked(), false);
+  assert.equal(await page.evaluate(() => window.updateChecks), undefined);
+  await auto.check();
+  await page.getByText(/v9\.9\.9 available/).waitFor();
+  assert.equal(await page.evaluate(() => window.updateChecks), 1);
+  await click("Dismiss");
+  await auto.uncheck();
   await click("Models");
   await click("Check fit");
   await click("Estimate RAM and VRAM");

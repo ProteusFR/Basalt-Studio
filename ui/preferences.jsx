@@ -97,7 +97,7 @@ export function Preferences({ prefs, setPrefs, s, run, notice, disabled }) {
         <h2>Studio updates</h2>
         {toggle(
           "Check GitHub at startup and once a day",
-          prefs.autoUpdates !== false,
+          prefs.autoUpdates,
           (autoUpdates) => setPrefs({ autoUpdates }),
         )}
         <div className="small">

@@ -19,16 +19,32 @@ const { inspect, Engine } = require("./engine.cjs");
 const { download, space } = require("./download.cjs");
 const { cachedPacks, reuseCachedPack } = require("./hf-cache.cjs");
 const {
+  repo,
   version: preferred,
-  versions,
+  versions: pinnedVersions,
+  setFound,
   releaseFor,
+  folderFor,
   installed,
   install,
   doctor,
   hardware,
 } = require("./runtime.cjs");
+const {
+  compare,
+  findEngines,
+  readFound,
+  startingEngine,
+} = require("./engine-updates.cjs");
 const { packs, lookup, validateRemote, urlFor } = require("./catalog.cjs");
-const { key, inside, preferences, scan } = require("./library.cjs");
+const {
+  key,
+  inside,
+  preferences,
+  scan,
+  portableRoot,
+  placeModels,
+} = require("./library.cjs");
 let extra = [],
   locations,
   scanner;
@@ -63,7 +79,21 @@ const profile = path.join(
   "Basalt Studio",
 );
 const versionPath = path.join(profile, "runtime-version.json");
+const enginesPath = path.join(profile, "engine-releases.json");
 const rootFor = (v) => path.join(profile, releaseFor(v).folder);
+let versions = pinnedVersions;
+function useFound(releases) {
+  setFound(releases);
+  // Drop an older find once Studio recommends something newer, unless in use.
+  const extra = releases
+    .map((r) => r.version)
+    .filter(
+      (v) =>
+        !pinnedVersions.includes(v) &&
+        (compare(v, preferred) > 0 || installed(rootFor(v))),
+    );
+  versions = [...pinnedVersions, ...extra].sort((a, b) => compare(b, a));
+}
 let version = preferred,
   root = rootFor(version);
 const chats = path.join(profile, "chats");
@@ -150,6 +180,7 @@ const snapshot = () => ({
   ready,
   version,
   versions,
+  recommended: preferred,
   installedVersions: versions.filter((v) => installed(rootFor(v))),
   library,
   engine: engine.state,
@@ -316,6 +347,20 @@ async function run(name, arg) {
       const { tag_name } = await response.json();
       return { tag: tag_name, newer: newer(app.getVersion(), tag_name) };
     }
+    case "engineUpdates": {
+      const latest = await findEngines(repo, preferred);
+      // Keep an installed engine usable if its release is later withdrawn.
+      const kept = readFound(enginesPath, repo, preferred).filter(
+        (old) =>
+          !latest.some((r) => r.version === old.version) &&
+          installed(path.join(profile, folderFor(old.version))),
+      );
+      const releases = [...latest, ...kept];
+      save(enginesPath, { repo, releases });
+      useFound(releases);
+      update();
+      return versions[0];
+    }
     case "exportSettings":
     case "exportChat": {
       const chat = name === "exportChat";
@@ -430,6 +475,7 @@ async function run(name, arg) {
       });
       if (!result.canceled && !task && !queue.length) {
         locations.dir = result.filePaths[0];
+        locations.portable = false;
         save(settings, locations);
         free = null;
         library = { dir: locations.dir, items: [] };
@@ -639,7 +685,7 @@ async function run(name, arg) {
         driver: "https://www.nvidia.com/en-us/drivers/",
         cuda: "https://docs.nvidia.com/cuda/eula/index.html",
         models:
-          "https://github.com/jesdga95/basalt/blob/v0.10.0/docs/models/index.md",
+          "https://github.com/jesdga95/basalt/blob/v0.11.0/docs/models/index.md",
       };
       if (Object.hasOwn(urls, arg)) return shell.openExternal(urls[arg]);
       return;
@@ -650,17 +696,22 @@ async function run(name, arg) {
 }
 async function boot() {
   fs.mkdirSync(chats, { recursive: true });
-  if (fs.existsSync(versionPath)) {
-    const selected = JSON.parse(fs.readFileSync(versionPath, "utf8"));
-    if (versions.includes(selected)) {
-      version = selected;
-      root = rootFor(version);
-    }
-  }
+  useFound(readFound(enginesPath, repo, preferred));
+  const selected = fs.existsSync(versionPath)
+    ? JSON.parse(fs.readFileSync(versionPath, "utf8"))
+    : null;
+  version = startingEngine(selected, versions, preferred, (v) =>
+    installed(rootFor(v)),
+  );
+  root = rootFor(version);
   const stored = fs.existsSync(settings)
     ? JSON.parse(fs.readFileSync(settings, "utf8"))
     : { dir: path.join(app.getPath("home"), "Basalt Models"), items: [] };
-  locations = preferences(stored);
+  locations = placeModels(
+    preferences(stored),
+    app.getPath("home"),
+    windows && app.isPackaged ? portableRoot(process.execPath) : null,
+  );
   library = { dir: locations.dir, items: [] };
   if (!fs.existsSync(settings)) fs.mkdirSync(library.dir, { recursive: true });
   ready = installed(root);

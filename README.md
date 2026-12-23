@@ -1,6 +1,6 @@
 # Basalt Studio
 
-![Windows x64](https://img.shields.io/badge/Windows-x64-2266aa) ![NVIDIA Blackwell](https://img.shields.io/badge/NVIDIA-Blackwell-527700) ![Basalt 0.10.0](https://img.shields.io/badge/Basalt-0.10.0-006857) [![MIT](https://img.shields.io/badge/license-MIT-555555)](LICENSE)
+![Windows x64](https://img.shields.io/badge/Windows-x64-2266aa) ![NVIDIA Blackwell](https://img.shields.io/badge/NVIDIA-Blackwell-527700) ![Basalt 0.11.0](https://img.shields.io/badge/Basalt-0.11.0-006857) [![MIT](https://img.shields.io/badge/license-MIT-555555)](LICENSE)
 
 **Basalt Studio** is a Windows desktop app for running large language models on your own PC. You can install the engine, download a model and start chatting without using the command line.
 
@@ -32,7 +32,7 @@ These screenshots use sample conversations and simulated hardware readings. Clic
 
 ## How it works
 
-[Basalt](https://github.com/jesdga95/basalt) is the inference engine that runs the models and generates replies. Studio uses Basalt 0.10.0, optimized for NVIDIA Blackwell GPUs. It supports quantized models, which use less memory, and can offload parts of supported models to system RAM when they don’t fit entirely in GPU memory.
+[Basalt](https://github.com/jesdga95/basalt) is the inference engine that runs the models and generates replies. Studio uses Basalt 0.11.0, optimized for NVIDIA Blackwell GPUs. It supports quantized models, which use less memory, and can offload parts of supported models to system RAM when they don’t fit entirely in GPU memory.
 
 Basalt Studio adapts the interface from [Strata](https://github.com/Niko1221/Strata). You can adjust context length and memory settings, track generation speed in tokens per second, and monitor GPU usage as you chat.
 
@@ -47,7 +47,7 @@ This independent project is unaffiliated with the Basalt and Strata teams.
 3. Choose **Models → Import .basalt** or use **Models → Discover**. Check the model card and hardware requirements before choosing Download. The smallest listed pack uses about 13.4 GiB on disk. A pack’s file size does not tell you how much memory it needs. With a split pack, put every part in the same folder and import part 01. Strata packs and raw GGUF files require separate conversion to a Basalt pack.
 4. In **Library**, start with Auto context, automatic KV cache and Vision off. For chat, click **Load** and wait for Model loaded. For API use, check the packs and choose **Start API**. Press Enter to send a message or Shift+Enter for a line break. Use New chat or Ctrl+N for another conversation. Search with Ctrl+F.
 
-## Using Studio 1.0.8
+## Using Studio 1.0.9
 
 ### Check a model before loading
 
@@ -63,7 +63,7 @@ To keep different settings for each pack, adjust Context, KV cache, RAM guard an
 
 - **Downloads** — Confirm another download while one runs to queue it. Move a waiting item first or remove it. A pause or failure keeps the unfinished item at the front for retry. Closing Studio clears the waiting list. Partial files remain on disk.
 - **Idle unloading** — In Settings, set **Unload idle models** before starting the API. The default is Never. When the timer expires, Basalt releases the model and keeps the API available. The next request can take longer.
-- **Engine versions** — In Settings, stop the API and choose an engine. Basalt 0.10.0 is recommended. The optional 0.9.0 legacy build installs separately and may lack newer model support. Switch back by selecting the installed version.
+- **Engine versions** — In Settings, stop the API and choose an engine. Basalt 0.11.0 is recommended. After updating Studio, your installed engine stays selected until you switch. The optional 0.10.0 and 0.9.0 legacy builds install separately and may lack newer model support. Choose **Check for engine updates** to look for later Basalt releases on GitHub. They are marked New because they came out after your Studio release and have not been tested with it. Switch back by selecting the installed version.
 - **Benchmark** — Load the Studio chat model and open Monitor. Run the fixed prompt with no other requests active. Compare results with the same model, engine and context. Each run requests up to 128 tokens at temperature zero. Overall speed includes prompt processing when decode timings are unavailable. The test does not save a chat.
 
 ### Personalize and export
@@ -71,7 +71,7 @@ To keep different settings for each pack, adjust Context, KV cache, RAM guard an
 - Choose a light or dark theme and a custom accent in Settings. On Windows, enable the tray icon before turning on minimize to tray. Closing the window quits Studio. Startup at sign-in is optional.
 - Export shared settings to JSON and import them while the server is stopped. This excludes credentials, authentication mode, system prompts, chats, model paths, per-file profiles and Windows startup options.
 - Open a conversation and select **Export** for a Markdown transcript. Images and separate reasoning fields are omitted. Review the text before sharing.
-- Studio checks GitHub for a newer published release when the Windows app starts and every 24 hours while running. Disable automatic checks in Settings. No update is installed automatically. Private repositories may return a 404 for anonymous checks.
+- Automatic update checks are off by default. Turn them on under **Settings → Studio updates** to check GitHub for a newer published release when the Windows app starts and every 24 hours while running, or use **Check now**. No update is installed automatically. Private repositories may return a 404 for anonymous checks.
 
 ## Using the local API
 
@@ -84,23 +84,23 @@ Copy the base URL and key in Monitor. Send the key as a bearer token in the Auth
 ## Local data and the server
 
 - Studio listens only on 127.0.0.1. While the API runs, **Monitor** shows the OpenAI API URL and lets you copy the active key and model IDs. The default base URL is `http://127.0.0.1:8080/v1`. Basalt also provides its native Anthropic endpoint. Keep the key private. Stop the server to end the session.
-- The model folder defaults to `%USERPROFILE%\Basalt Models`. Change it under Models or Download models. Existing files stay where they are. Paused downloads resume by choosing the same pack and folder again. A server that does not honor ranges may restart a transfer. The app verifies the full SHA-256 digest before making a download available. Local imports check the pack header, length and split parts. Import only files you trust.
+- With the installer, the model folder defaults to `%USERPROFILE%\Basalt Models`. The portable ZIP uses a `Basalt Models` folder beside **Basalt Studio.exe**, unless you already chose a folder or have models in the default one. If you move to a new portable folder, move `Basalt Models` along with it before deleting the old one. Change the folder under Models or Download models. Existing files stay where they are. Paused downloads resume by choosing the same pack and folder again. A server that does not honor ranges may restart a transfer. The app verifies the full SHA-256 digest before making a download available. Local imports check the pack header, length and split parts. Import only files you trust.
 - Studio checks the Hugging Face Hub cache when you choose a pack to download. If a cached `.basalt` file matches the pack's size and SHA-256 digest, Studio adds it to the library at its existing path. It checks `HF_HUB_CACHE` or the cache under `HF_HOME` when configured. The default on Windows is `%USERPROFILE%\.cache\huggingface\hub`. Clearing an imported pack from the Hugging Face cache makes it unavailable in Studio.
-- Settings, runtime files, the current server configuration and chats live in `%LOCALAPPDATA%\Basalt Studio`. Chats and attached images are saved as plain JSON on this PC. Select the trash icon by a chat to delete it. Removing a library entry leaves the model on disk.
+- Settings, runtime files, the current server configuration and chats live in `%LOCALAPPDATA%\Basalt Studio`, including with the portable ZIP. Chats and attached images are saved as plain JSON on this PC. Select the trash icon by a chat to delete it. Removing a library entry leaves the model on disk.
 - At installation and model download time Studio contacts package hosts including GitHub, NVIDIA, PyPI and Hugging Face. Internet is required for these steps. No hosted inference service or account is required.
-- To remove the desktop program, use Windows Installed apps or delete the extracted ZIP folder. Model files, runtime and chats stay on disk. To reclaim that space, back up anything you want to keep, close Studio and remove the relevant data folders separately.
+- To remove the desktop program, use Windows Installed apps or delete the extracted ZIP folder. Models in the ZIP folder are deleted with it, so move them first if you want to keep them. Other model files, runtime and chats stay on disk. To reclaim that space, back up anything you want to keep, close Studio and remove the relevant data folders separately.
 
 ## Troubleshooting
 
 - If the compatibility check is inconclusive, update the NVIDIA driver and run **Settings → Run diagnostics**. An unavailable port can be changed under Settings while the server is stopped. Use **Repair installation** to re-fetch missing engine files.
 - If a load fails, check **Monitor → Engine log**. Stop the model, reduce context, disable vision or select a smaller compatible pack. Optional KV formats, vision and multiple GPUs depend on the exact model. For multiple GPUs enter comma-separated NVIDIA device numbers, primary first.
-- See the [Basalt model guides](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/models/index.md) and [platform documentation](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/platforms.md).
+- See the [Basalt model guides](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/models/index.md) and [platform documentation](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/platforms.md).
 
 ## Build and verification
 
 Use Node.js 24.12 or newer and npm. From this source directory run `npm ci`, `npm test` and `npm run package`. The packaging script uses curl and downloads checksum-pinned Electron and NSIS archives. The tested build host is Linux x64. Output goes in release/. This app does not depend on either upstream git checkout to build.
 
-For the scripted user interface tests run `npm run test:ui` with CHROMIUM set to the Chromium executable. Tests use controlled device and response data. To check the actual desktop bridge, first run `npm run build` then `ELECTRON=/path/to/electron node tests/electron.mjs` on Linux. For optional integration tests set BASALT_TEST_ROOT to an unpacked Linux x64 Basalt 0.10.0 release with its uv environment, and BASALT_ARCHIVES to a folder containing the three original Windows archives named Basalt.zip, cuBLAS.zip and uv.zip. The service test runs the upstream scripted engine without weights. With those variables unset the two integration tests are skipped.
+For the scripted user interface tests run `npm run test:ui` with CHROMIUM set to the Chromium executable. Tests use controlled device and response data. To check the actual desktop bridge, first run `npm run build` then `ELECTRON=/path/to/electron node tests/electron.mjs` on Linux. For optional integration tests set BASALT_TEST_ROOT to an unpacked Linux x64 Basalt 0.11.0 release with its uv environment, and BASALT_ARCHIVES to a folder containing the three original Windows archives named Basalt.zip, cuBLAS.zip and uv.zip. The service test runs the upstream scripted engine without weights. With those variables unset the two integration tests are skipped.
 
 ## Contributors
 

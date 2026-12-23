@@ -1,5 +1,12 @@
 # Basalt Studio changelog
 
+## 1.0.9
+
+- The portable ZIP now keeps downloaded models in a `Basalt Models` folder beside **Basalt Studio.exe**. A folder you chose, or a default folder that already holds models, stays in use. The installed app is unchanged.
+- Install Basalt 0.11.0, now the recommended engine. After updating Studio, your current engine stays selected until you switch in Settings.
+- Choose **Settings → Check for engine updates** to find and install later Basalt releases without waiting for a new Studio version.
+- Automatic Studio update checks are now off by default. If you never changed this setting, they turn off after updating. Turn them on under **Settings → Studio updates**.
+
 ## 1.0.8
 
 - Reuse verified matching model packs from the Hugging Face Hub cache without another download.
