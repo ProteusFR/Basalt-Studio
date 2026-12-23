@@ -59,6 +59,8 @@ The estimates show planned host allocations and memory per GPU. Close other GPU 
 
 To keep different settings for each pack, adjust Context, KV cache, RAM guard and API defaults, then choose **Check fit → Save current settings**. The button changes to **Profile**. A profile follows the local file path and overrides the shared values on load, API startup and refresh. Stop the API to replace or remove a profile. Vision, GPU selection and the idle timer are shared.
 
+If Mistral 5 Nano stops with a low RAM error after a few replies, try **Settings → Experimental → Leave more free RAM for Mistral 5 Nano**, then load the model again. It is off by default and only affects Mistral 5 Nano on a single GPU when the model does not fit in memory. Replies can be slower.
+
 ### Manage resources
 
 - **Downloads** — Confirm another download while one runs to queue it. Move a waiting item first or remove it. A pause or failure keeps the unfinished item at the front for retry. Closing Studio clears the waiting list. Partial files remain on disk.
