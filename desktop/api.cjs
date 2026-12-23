@@ -120,14 +120,15 @@ async function plan(root, model, signal) {
 const GiB = 2 ** 30;
 // Windows caches the expert weights Basalt reads from the SSD. Basalt counts
 // that cache as used memory, so its RAM guard ends a chat after a few replies.
-// When Mistral 5 cannot stay in VRAM and RAM, keep fewer experts in RAM and
-// leave the difference to the cache. Returns GiB, or null to let Basalt decide.
+// This optional workaround keeps fewer Mistral 5 experts in RAM and leaves the
+// difference to the cache. Returns GiB, or null to let Basalt decide.
 function expertBudget({ arch, bytes, vram, ram, guard }) {
   if (arch !== "mistral5" || !(vram > 0) || !(ram > 0)) return null;
   const offCard = bytes - vram + 3 * GiB;
   if (offCard + 8 * GiB <= ram) return null;
-  return Math.max(1, Math.floor(ram / 2 / GiB - guard / 1024));
+  return Math.max(1, Math.floor(ram / 2 / GiB - 2 - guard / 1024));
 }
+// `bytes` is the pack size when the experimental RAM setting is on, else null.
 async function prepare(root, model, bytes, signal, log, host = {}) {
   const {
     platform = process.platform,
@@ -154,6 +155,7 @@ async function prepare(root, model, bytes, signal, log, host = {}) {
     );
   }
   if (
+    bytes == null ||
     platform !== "win32" ||
     data?.arch !== "mistral5" ||
     model.gpu.includes(",")

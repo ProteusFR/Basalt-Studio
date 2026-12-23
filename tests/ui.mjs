@@ -255,6 +255,16 @@ try {
   assert.equal(await page.evaluate(() => window.updateChecks), 1);
   await click("Dismiss");
   await auto.uncheck();
+  // The Mistral 5 workaround changes nothing until the user turns it on.
+  const spare = page.getByLabel("Leave more free RAM for Mistral 5 Nano");
+  const saved = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem("prefs")).spareRam);
+  assert.equal(await spare.isChecked(), false);
+  await spare.check();
+  assert.equal(await saved(), true);
+  await shot("experimental");
+  await spare.uncheck();
+  assert.equal(await saved(), false);
   await click("Models");
   await click("Check fit");
   await click("Estimate RAM and VRAM");

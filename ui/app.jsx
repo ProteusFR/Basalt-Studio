@@ -40,6 +40,7 @@ const defaults = {
   temperature: null,
   theme: "light",
   autoUpdates: false,
+  spareRam: false,
 };
 // Before 1.0.9 every profile saved the old 2048-token default, which reasoning
 // models could spend before answering. Raise it once and keep any other value.

@@ -150,7 +150,7 @@ function explain(message) {
       ")"
     );
   return /RAM (low|critical)/.test(message)
-    ? "Windows is low on memory, so Basalt stopped this reply. Close other apps and try again. If it keeps happening, stop the model and load it again. (" +
+    ? "Windows is low on memory, so Basalt stopped this reply. Close other apps and try again. If it keeps happening, stop the model and load it again. For Mistral 5 Nano, you can also try the experimental memory setting in Settings. (" +
         message +
         ")"
     : message;
@@ -290,12 +290,13 @@ class Engine {
       }
       this.onChange();
       for (const model of cfg.models) {
-        if (model["max-context"] && process.platform !== "win32") continue;
+        const spareRam = prefs.spareRam === true;
+        if (model["max-context"] && !spareRam) continue;
         controller.signal.throwIfAborted();
         await prepare(
           this.root,
           model,
-          inspect(model.model).bytes,
+          spareRam ? inspect(model.model).bytes : null,
           controller.signal,
           (line) => this.log(line),
         );
