@@ -106,7 +106,24 @@ function toAPI(m) {
         { type: "image_url", image_url: { url: m.image } },
       ]
     : m.text;
-  return { role: m.role, content };
+  return {
+    role: m.role,
+    content,
+    ...(m.thinking && { reasoning_content: m.thinking }),
+  };
+}
+// Sending reasoning back lets Basalt reuse the whole previous reply instead of
+// reading it again. Models that do not want it leave it out of the prompt.
+// Once a chat could fill half the context, send only the answers.
+function toHistory(messages, context) {
+  const size = messages.reduce(
+    (n, m) => n + m.text.length + (m.thinking?.length || 0),
+    0,
+  );
+  const keep = size / 3 < (context || 0) / 2;
+  return messages
+    .filter((m) => m.role === "user" || m.text)
+    .map((m) => toAPI(keep ? m : { ...m, thinking: "" }));
 }
 export function Chat({
   s,
@@ -158,9 +175,7 @@ export function Chat({
       notice("Load with Vision enabled or start a new chat.");
       return;
     }
-    const messages = previous
-      .filter((m) => m.role === "user" || m.text)
-      .map(toAPI);
+    const messages = toHistory(previous, e.context);
     if (prefs.prompt.trim())
       messages.unshift({ role: "system", content: prefs.prompt.trim() });
     const answer = {

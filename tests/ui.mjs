@@ -140,6 +140,7 @@ try {
             state.engine = { phase: "idle" };
             break;
           case "chat":
+            window.sent = arg.messages;
             window.listener({
               delta: {
                 requestId: arg.requestId,
@@ -280,6 +281,25 @@ try {
   await page.getByText("32.6 tok/s").waitFor();
   await page.getByLabel("Copy message").last().click();
   assert.match(await page.evaluate(() => window.copied), /Test reply/);
+  // Reasoning goes back with short chats and is left out once it could crowd
+  // the context (8192 tokens here).
+  const reasoningSent = async (text) => {
+    await page.getByLabel("Message", { exact: true }).fill(text);
+    await click("Send");
+    await button("Stop").waitFor();
+    const sent = await page.evaluate(() => {
+      window.finishReply();
+      return window.sent;
+    });
+    await button("Send").waitFor();
+    return sent.map((m) => m.reasoning_content);
+  };
+  assert.deepEqual(await reasoningSent("Continue"), [
+    undefined,
+    "Sample reasoning.",
+    undefined,
+  ]);
+  assert.ok((await reasoningSent("x".repeat(13000))).every((r) => !r));
   await click("Monitor");
   await page.getByText("On demand").waitFor();
   assert.equal(await button("Copy API key").count(), 0);
