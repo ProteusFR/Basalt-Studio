@@ -5,6 +5,11 @@
 - The portable ZIP now keeps downloaded models in a `Basalt Models` folder beside **Basalt Studio.exe**. A folder you chose, or a default folder that already holds models, stays in use. The installed app is unchanged.
 - Install Basalt 0.11.0, now the recommended engine. After updating Studio, your current engine stays selected until you switch in Settings.
 - Choose **Settings → Check for engine updates** to find and install later Basalt releases without waiting for a new Studio version.
+- Long chats with Mistral 5 Nano no longer stop with a low RAM error after a few replies on PCs where the model does not fit in VRAM and RAM. Studio now leaves room for the Windows file cache.
+- Replies can use up to 16384 tokens by default, up from 2048, which reasoning models could spend before answering. If you still had 2048, it is raised once. Other values are kept.
+- **Auto** context gives Mistral 5 Nano up to 64K. With Basalt 0.10.0 it was limited to 8K.
+- Studio sends earlier reasoning back to the model, so long Mistral chats usually continue without reading the last reply again.
+- Clearer messages when a chat is full or Windows runs low on memory.
 - Automatic Studio update checks are now off by default. If you never changed this setting, they turn off after updating. Turn them on under **Settings → Studio updates**.
 
 ## 1.0.8

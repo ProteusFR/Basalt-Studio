@@ -115,6 +115,20 @@ test("chat stream handles split unicode, reasoning and usage, and reports errors
     ),
     /context too large/,
   );
+  // A limit reached mid-chat says what to do in Studio.
+  for (const [text, advice] of [
+    ["request exceeds the context window: prompt (9000 tokens)", /new chat/],
+    ["RAM critical (965 MiB free < 1024 MiB hard floor)", /Close other apps/],
+  ])
+    await assert.rejects(
+      stream(
+        new Response(
+          "data: " + JSON.stringify({ error: { message: text } }) + "\n",
+        ),
+        () => {},
+      ),
+      advice,
+    );
   await assert.rejects(
     stream(new Response("data: {}\n"), () => {}),
     /unexpectedly/,

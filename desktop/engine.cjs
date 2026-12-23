@@ -141,7 +141,14 @@ function available(port) {
     test.listen(port, "127.0.0.1", () => test.close(ok));
   });
 }
+// Basalt's own wording names command-line flags that Studio does not show.
 function explain(message) {
+  if (/exceeds the context window/.test(message))
+    return (
+      "This chat no longer fits in the model's context. Start a new chat, or choose a larger Context in Models and load the model again. (" +
+      message +
+      ")"
+    );
   return /RAM (low|critical)/.test(message)
     ? "Windows is low on memory, so Basalt stopped this reply. Close other apps and try again. If it keeps happening, stop the model and load it again. (" +
         message +
