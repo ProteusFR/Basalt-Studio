@@ -6,7 +6,9 @@ The packaged 1.0.9 builds ran on GitHub's Windows runners, which have no NVIDIA 
 
 A simulated later engine release, built by renaming the 0.11.0 archive, was discovered, installed and still selected after a restart. No real release after 0.11.0 exists yet, so compatibility with later engines is unknown.
 
-On Linux, the core tests passed against the Basalt 0.10.0 and 0.11.0 releases with their scripted engine. Chromium UI journeys, the packaged Electron test and the router test on 0.11.0 also passed. No test loaded real model weights or ran inference on a GPU with Basalt 0.11.0.
+On Linux, the core tests passed against the Basalt 0.10.0 and 0.11.0 releases with their scripted engine. Chromium UI journeys, the packaged Electron test and the router test on 0.11.0 also passed.
+
+On a Windows 11 PC with an RTX 5090 and driver 621.47, a portable build of the same source downloaded the 13.4 GiB Gemma 4 12B pack into its own `Basalt Models` folder. Opened with a copy of a portable 1.0.8 profile, it kept the chosen model folder and the installed Basalt 0.10.0. It then installed 0.11.0 from Settings and kept it selected after a restart. The memory plan, loading, a chat reply and the benchmark worked on both engines, at 297 tokens per second on 0.10.0 and 299 on 0.11.0. Vision, multiple GPUs, other models and Claude Code requests were not tested on this hardware.
 
 ## Release 1.0.8
 
