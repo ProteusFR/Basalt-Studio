@@ -190,7 +190,12 @@ test("reuses only verified packs from Hugging Face snapshots", async (t) => {
     sha256: createHash("sha256").update(bytes).digest("hex"),
   };
   const snapshot = (revision) =>
-    path.join(hub, "models--jesdga--Mistral-5-Nano-Basalt", "snapshots", revision);
+    path.join(
+      hub,
+      "models--jesdga--Mistral-5-Nano-Basalt",
+      "snapshots",
+      revision,
+    );
   const pinned = snapshot(spec.revision);
   const other = snapshot("b".repeat(40));
   fs.mkdirSync(pinned, { recursive: true });
@@ -458,6 +463,25 @@ test("Auto context picks the selected KV format, honors start limits and handles
   assert.equal(contextFor(plan(7000, 0)), 4096);
   assert.equal(contextFor(undefined), null);
   assert.throws(() => contextFor(plan(0, 0)), /could not fit/);
+  assert.equal(contextFor(plan(1048576, 0), "mistral5"), 65536);
+  assert.equal(contextFor(plan(1048576, 0), "qwen4exp"), 32768);
+});
+test("Mistral 5 leaves RAM for the Windows file cache only when it must use the SSD", () => {
+  const { expertBudget } = require("../desktop/api.cjs");
+  const gib = 2 ** 30;
+  const pc = {
+    arch: "mistral5",
+    bytes: 55.1 * gib,
+    vram: 30.3 * gib,
+    guard: 2048,
+  };
+  assert.equal(expertBudget({ ...pc, ram: 28 * gib }), 12);
+  assert.equal(expertBudget({ ...pc, ram: 28 * gib, guard: 4096 }), 10);
+  assert.equal(expertBudget({ ...pc, ram: 28 * gib, guard: 0 }), 14);
+  assert.equal(expertBudget({ ...pc, ram: 3 * gib }), 1);
+  assert.equal(expertBudget({ ...pc, ram: 56 * gib }), null);
+  assert.equal(expertBudget({ ...pc, ram: 28 * gib, vram: 0 }), null);
+  assert.equal(expertBudget({ ...pc, ram: 28 * gib, arch: "qwen4exp" }), null);
 });
 test("API settings validate supported fields, preserve zeroes and avoid duplicate model IDs", () => {
   const files = ["D:\\Models\\Chat A.basalt", "E:\\Chat A.basalt"];
@@ -585,7 +609,12 @@ test(
   { skip: process.platform === "win32" },
   async (t) => {
     const dir = tmp(t);
-    const { autoContext } = require("../desktop/api.cjs");
+    const { prepare } = require("../desktop/api.cjs");
+    const pick = async (...args) => {
+      const model = { ...args[1] };
+      await prepare(args[0], model, 0, args[2], args[3]);
+      return model["max-context"];
+    };
     const file = path.join(dir, "Chat pack.basalt");
     fs.mkdirSync(path.join(dir, "bin"));
     fs.writeFileSync(
@@ -606,12 +635,7 @@ console.log(JSON.stringify({memory:{cards:[],host:{total:0},kv:"fp8",largest_con
       ramGuard: 0,
     });
     assert.equal(
-      await autoContext(
-        dir,
-        cfg.models[0],
-        new AbortController().signal,
-        () => {},
-      ),
+      await pick(dir, cfg.models[0], new AbortController().signal, () => {}),
       16384,
     );
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "args.json"))), [
@@ -629,14 +653,52 @@ console.log(JSON.stringify({memory:{cards:[],host:{total:0},kv:"fp8",largest_con
     ]);
     fs.unlinkSync(bin(dir));
     assert.equal(
-      await autoContext(
-        dir,
-        cfg.models[0],
-        new AbortController().signal,
-        () => {},
-      ),
+      await pick(dir, cfg.models[0], new AbortController().signal, () => {}),
       8192,
     );
+  },
+);
+
+test(
+  "Mistral 5 gets a long context without a memory plan and a RAM budget only on Windows",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const dir = tmp(t);
+    const { prepare } = require("../desktop/api.cjs");
+    fs.mkdirSync(path.join(dir, "bin"));
+    fs.writeFileSync(
+      bin(dir),
+      `#!/usr/bin/env node
+console.log(JSON.stringify({arch:"mistral5",memory_reason:"no dry run"}));
+`,
+      { mode: 0o700 },
+    );
+    const run = async (gpu, platform, context) => {
+      const model = {
+        gpu,
+        model: "m.basalt",
+        alias: "basalt",
+        "ram-reserve-mib": 2048,
+        ...(context && { "max-context": context }),
+      };
+      await prepare(
+        dir,
+        model,
+        55.1 * 2 ** 30,
+        new AbortController().signal,
+        () => {},
+        {
+          platform,
+          ram: () => 28 * 2 ** 30,
+          gpus: async () => ({ gpus: [{ index: 0, vram: 32607, used: 1500 }] }),
+        },
+      );
+      return [model["max-context"], model["resident-budget-gib"]];
+    };
+    assert.deepEqual(await run("0", "win32"), [65536, 12]);
+    assert.deepEqual(await run("0", "win32", 8192), [8192, 12]);
+    assert.deepEqual(await run("0", "linux"), [65536, undefined]);
+    assert.deepEqual(await run("0,1", "win32"), [65536, undefined]);
   },
 );
 

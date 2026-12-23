@@ -300,6 +300,25 @@ try {
     .getByText("Delete chat", { exact: true })
     .click();
   assert.equal(await page.getByText("No chats yet").count(), 1);
+  // The old 2048-token default is raised once. Values people chose are kept.
+  const limitAfter = async (prefs) => {
+    await page.evaluate(
+      (p) => localStorage.setItem("prefs", JSON.stringify(p)),
+      prefs,
+    );
+    await page.reload();
+    await click("Settings");
+    return page.getByLabel("Maximum output tokens").inputValue();
+  };
+  assert.equal(await limitAfter({ maxTokens: 2048 }), "16384");
+  assert.equal(await limitAfter({ maxTokens: 4096 }), "4096");
+  assert.equal(await limitAfter({ maxTokens: 2048, revision: 1 }), "2048");
+  await page.getByLabel("Maximum output tokens").fill("");
+  await page.getByLabel("Temperature", { exact: true }).focus();
+  assert.equal(
+    await page.getByLabel("Maximum output tokens").inputValue(),
+    "16384",
+  );
   assert.deepEqual(errors, []);
   console.log("UI journeys passed");
 } finally {

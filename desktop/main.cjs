@@ -549,7 +549,7 @@ async function run(name, arg) {
       const signal = AbortSignal.timeout(60000);
       let memory = await plan(root, model, signal);
       if (!model["max-context"]) {
-        model["max-context"] = contextFor(memory) ?? 8192;
+        model["max-context"] = contextFor(memory, memory.arch) ?? 8192;
         memory = await plan(root, model, signal);
       }
       return { memory, parts: pack.parts, guard: model["ram-reserve-mib"] };

@@ -352,6 +352,9 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
               min="1"
               value={prefs.maxTokens || ""}
               onChange={(e) => setPrefs({ maxTokens: Number(e.target.value) })}
+              onBlur={() => {
+                if (!prefs.maxTokens) setPrefs({ maxTokens: 16384 });
+              }}
             />
           </div>
           <div className="formrow">

@@ -35,12 +35,19 @@ const defaults = {
   gpu: "0",
   vision: false,
   ramGuard: 2048,
-  maxTokens: 2048,
+  maxTokens: 16384,
   prompt: "",
   temperature: null,
   theme: "light",
   autoUpdates: false,
 };
+// Before 1.0.9 every profile saved the old 2048-token default, which reasoning
+// models could spend before answering. Raise it once and keep any other value.
+function loadPrefs() {
+  const saved = JSON.parse(localStorage.getItem("prefs") || "{}");
+  if (!saved.revision && saved.maxTokens === 2048) delete saved.maxTokens;
+  return { ...defaults, ...saved, revision: 1 };
+}
 const pages = [
   ["Models", "models"],
   ["Download models", "download"],
@@ -51,10 +58,7 @@ function App() {
   const [s, state] = useState(),
     [packs, catalog] = useState([]),
     [page, go] = useState("Setup");
-  const [prefs, savePrefs] = useState(() => ({
-    ...defaults,
-    ...JSON.parse(localStorage.getItem("prefs") || "{}"),
-  }));
+  const [prefs, savePrefs] = useState(loadPrefs);
   const [rail, collapse] = useState(false),
     [query, search] = useState(null),
     [remove, forget] = useState();
