@@ -27,6 +27,10 @@ try {
       ready: false,
       library: { dir: "C:\\Users\\Test\\Basalt Models", items: [] },
       engine: { phase: "idle" },
+      lan: {
+        enabled: false,
+        choices: [{ name: "Ethernet", address: "192.168.1.50" }],
+      },
       logs: [],
       device: { gpus: [], time: Date.now(), total: 2 ** 36, free: 2 ** 35 },
       free: 2 ** 39,
@@ -68,6 +72,20 @@ try {
             return { data: "0.12.0" };
           case "copy":
             window.copied = arg;
+            return { data: true };
+          case "lan":
+            state.lan = {
+              ...state.lan,
+              address: arg,
+              enabled: !!arg,
+              persistent: !!arg,
+              active: !!arg && !!state.engine.online,
+              url: arg && "http://" + arg + ":8080/v1",
+            };
+            update();
+            return { data: true };
+          case "copyLanKey":
+            window.copied = "LAN key";
             return { data: true };
           case "setup":
             state.device.gpus = [
@@ -317,6 +335,26 @@ try {
   assert.equal(await page.evaluate(() => window.copied), "Gemma-4-12B-it-F8");
   await click("Switch theme");
   await shot("monitor");
+  // A running local server with no key must not disable authenticated LAN sharing.
+  await click("Settings");
+  const share = page.getByRole("switch", { name: "Serve on Local Network" });
+  assert.equal(await share.isChecked(), false);
+  assert.ok(await share.isEnabled());
+  await share.click();
+  await click("Copy LAN key");
+  assert.equal(await page.evaluate(() => window.copied), "LAN key");
+  await click("Copy LAN URL");
+  assert.equal(
+    await page.evaluate(() => window.copied),
+    "http://192.168.1.50:8080/v1",
+  );
+  assert.equal(
+    await page.getByLabel("API key", { exact: true }).inputValue(),
+    "none",
+  );
+  await share.click();
+  await button("Copy LAN key").waitFor({ state: "hidden" });
+  await click("Monitor");
   await click("Stop API");
   await click("Settings");
   await shot("settings");

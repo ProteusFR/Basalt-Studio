@@ -1,3 +1,4 @@
+import { NetworkApi } from "./lan";
 import { Preferences } from "./preferences";
 import { useState } from "react";
 import fields from "../desktop/defaults.json";
@@ -30,6 +31,7 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
     <div className="page">
       <div className="content narrow">
         <h1>Settings</h1>
+        <NetworkApi {...{ s, run, notice }} />
         <section className="st-card">
           <div className="row">
             <Icon name="engine" />
@@ -171,7 +173,8 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
             <div>
               <strong>API port</strong>
               <p>
-                Local connections only at 127.0.0.1. Copy the URL in Monitor.
+                The local API and LAN sharing use this port. Copy URLs in
+                Monitor.
               </p>
             </div>
             <input
@@ -505,6 +508,7 @@ export function Monitor({ s, run, samples, notice, prefs, go, streaming }) {
             )}
           </section>
         )}
+        <NetworkApi {...{ s, run, notice }} monitor />
         <div className="st-card">
           <div className="row">
             <Icon name="models" />

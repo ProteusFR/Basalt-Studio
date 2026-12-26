@@ -15,6 +15,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
 const { persistentKey } = require("./api.cjs");
+const { LanApi, protectChoice, restoreChoice } = require("./lan.cjs");
 const { inspect, Engine } = require("./engine.cjs");
 const { download, space } = require("./download.cjs");
 const { cachedPacks, reuseCachedPack } = require("./hf-cache.cjs");
@@ -78,6 +79,8 @@ const profile = path.join(
   process.env.LOCALAPPDATA || app.getPath("appData"),
   "Basalt Studio",
 );
+const lanFile = path.join(profile, "studio-lan.json");
+let lan;
 const versionPath = path.join(profile, "runtime-version.json");
 const enginesPath = path.join(profile, "engine-releases.json");
 const rootFor = (v) => path.join(profile, releaseFor(v).folder);
@@ -184,12 +187,17 @@ const snapshot = () => ({
   installedVersions: versions.filter((v) => installed(rootFor(v))),
   library,
   engine: engine.state,
+  lan: lan?.status(),
   logs: engine.logs.slice(-50),
   free,
   job,
   error,
 });
-const update = () => send({ state: snapshot() });
+const publish = () => send({ state: snapshot() });
+const update = () => {
+  lan?.sync(engine);
+  publish();
+};
 function save(file, data) {
   fs.writeFileSync(file + ".new", JSON.stringify(data), { mode: 0o600 });
   fs.renameSync(file + ".new", file);
@@ -234,6 +242,7 @@ async function refresh() {
   if (busy) return;
   busy = true;
   try {
+    lan?.refresh();
     device = await hardware();
     const dir = library.dir;
     const remaining = await space(dir).catch(() => null);
@@ -323,6 +332,27 @@ function chatPath(id) {
 }
 async function run(name, arg) {
   switch (name) {
+    case "lan": {
+      const choice = lan.choose(arg);
+      if (choice === null) lan.configure(null, engine);
+      try {
+        const record = protectChoice(choice, safeStorage);
+        save(lanFile, record);
+        if (choice) choice.persistent = !!record;
+      } catch {
+        publish();
+        throw Error(
+          "Could not save the LAN setting. Check access to the Studio data folder before restarting.",
+        );
+      }
+      if (choice) lan.configure(choice, engine);
+      publish();
+      return true;
+    }
+    case "copyLanKey":
+      if (!lan.selected?.key) throw Error("LAN sharing is off.");
+      clipboard.writeText(lan.selected.key);
+      return true;
     case "startup":
       if (!windows) throw Error("Windows only.");
       app.setLoginItemSettings({ openAtLogin: arg === true });
@@ -717,6 +747,16 @@ async function boot() {
   ready = installed(root);
   engine = new Engine(root, profile, update);
   engine.removeKeyFile();
+  let choice = null;
+  try {
+    choice = restoreChoice(
+      JSON.parse(fs.readFileSync(lanFile, "utf8")),
+      safeStorage,
+    );
+  } catch {
+    /* An absent or invalid record keeps sharing off. */
+  }
+  lan = new LanApi(publish, choice);
   Menu.setApplicationMenu(null);
   session.defaultSession.setPermissionRequestHandler(
     (_contents, _permission, callback) => callback(false),
@@ -776,6 +816,7 @@ async function boot() {
     }
     quitting = true;
     clearInterval(monitor);
+    lan.stop();
     task?.abort();
     engine.stop();
   });

@@ -20,6 +20,14 @@ Settings exports contain hardware and generation preferences. Chat exports conta
 
 - Download Studio from [GitHub Releases](https://github.com/ProteusFR/Basalt-Studio/releases). Releases are unsigned. Compare the SHA-256 hash with the file listed in the same release. A matching hash helps detect corruption but does not authenticate the publisher.
 - Only import packs from publishers you trust. A valid header or checksum does not guarantee a safe model. Review the model card and license.
-- Keep API authentication enabled. The server listens on 127.0.0.1. Without a key, other programs on your PC can send requests and control models. Avoid exposing the port through a tunnel or proxy.
+- Keep API authentication enabled. The Basalt engine listens on 127.0.0.1. Without a key, other programs on your PC can send requests and control models. Avoid exposing the port through a tunnel or proxy.
 - Setup and downloads contact external package and model hosts. Studio runs inference locally. External clients have their own network and privacy settings.
 - Chats and attached images are saved unencrypted under `%LOCALAPPDATA%\Basalt Studio`. Uninstalling Studio leaves local data and models in place. Back up what you need before removing these files.
+
+## LAN sharing
+
+Studio can listen on one private IPv4 address on the API port while the local API is running. The listener requires a separate random key even if local authentication is off. It accepts model discovery and inference requests from the same subnet, including streamed completions, Responses and Messages. The web console, status and model management routes stay local. Requests are limited to 64 MiB.
+
+Use only a trusted network. HTTP exposes prompts, replies and the LAN key to anyone who can observe the traffic. Never forward the port to the internet. Turn sharing off before changing networks. The saved adapter name, address and mask can also match a different network.
+
+Studio uses Electron safeStorage to protect the LAN key for the current Windows user. If encryption is unavailable, sharing ends when Studio quits. Neither the key nor the adapter choice is included in settings exports. To revoke a shared key, switch sharing off. Turning it back on generates a fresh key.

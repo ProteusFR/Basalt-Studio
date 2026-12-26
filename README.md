@@ -83,9 +83,17 @@ Copy the base URL and key in Monitor. Send the key as a bearer token in the Auth
 
     {"model":"Example","messages":[{"role":"user","content":"Hello"}],"reasoning_effort":"low","reasoning_budget_tokens":1024,"temperature":0.5}
 
+### Share inference on a trusted local network
+
+Sharing is off by default. Choose your Wi-Fi or Ethernet adapter under **Settings → Serve on Local Network** and turn on the switch. If the API is stopped, select a model in **Models** and click **Start API**. When the status is **Live**, use **Copy LAN URL** and **Copy LAN key** in Settings or Monitor. On the other computer, enter that base URL, the LAN key and the exact model ID shown in Monitor.
+
+The LAN key is separate from local authentication. Turning sharing off disconnects LAN clients and revokes their key. Changing adapters also creates a new key. If the adapter address or subnet changes, turn sharing off and select the new address before enabling it again.
+
+Only devices on the same private IPv4 subnet can connect. HTTP is unencrypted. Use a trusted private network and allow the app through Windows Firewall on that network only. Studio leaves firewall rules alone. See [LAN security](SECURITY.md#lan-sharing) for details.
+
 ## Local data and the server
 
-- Studio listens only on 127.0.0.1. While the API runs, **Monitor** shows the OpenAI API URL and lets you copy the active key and model IDs. The default base URL is `http://127.0.0.1:8080/v1`. Basalt also provides its native Anthropic endpoint. Keep the key private. Stop the server to end the session.
+- By default, Studio listens only on 127.0.0.1. While the API runs, **Monitor** shows the OpenAI API URL and lets you copy the active key and model IDs. The default base URL is `http://127.0.0.1:8080/v1`. Basalt also provides its native Anthropic endpoint. Keep the key private. Stop the server to end the session.
 - With the installer, the model folder defaults to `%USERPROFILE%\Basalt Models`. The portable ZIP uses a `Basalt Models` folder beside **Basalt Studio.exe**, unless you already chose a folder or have models in the default one. If you move to a new portable folder, move `Basalt Models` along with it before deleting the old one. Change the folder under Models or Download models. Existing files stay where they are. Paused downloads resume by choosing the same pack and folder again. A server that does not honor ranges may restart a transfer. The app verifies the full SHA-256 digest before making a download available. Local imports check the pack header, length and split parts. Import only files you trust.
 - Studio checks the Hugging Face Hub cache when you choose a pack to download. If a cached `.basalt` file matches the pack's size and SHA-256 digest, Studio adds it to the library at its existing path. It checks `HF_HUB_CACHE` or the cache under `HF_HOME` when configured. The default on Windows is `%USERPROFILE%\.cache\huggingface\hub`. Clearing an imported pack from the Hugging Face cache makes it unavailable in Studio.
 - Settings, runtime files, the current server configuration and chats live in `%LOCALAPPDATA%\Basalt Studio`, including with the portable ZIP. Chats and attached images are saved as plain JSON on this PC. Select the trash icon by a chat to delete it. Removing a library entry leaves the model on disk.
