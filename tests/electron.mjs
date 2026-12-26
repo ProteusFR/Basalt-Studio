@@ -161,7 +161,7 @@ try {
   });
   const copyFixed = async () => {
     await app.evaluate(({ clipboard }) => clipboard.clear());
-    await page.getByRole("button", { name: "Copy saved key" }).click();
+    await page.getByRole("button", { name: "Copy API key" }).click();
     await page.getByText("API key copied", { exact: true }).waitFor();
     const key = await app.evaluate(({ clipboard }) => clipboard.readText());
     assert.match(key, /^[0-9a-f]{64}$/);

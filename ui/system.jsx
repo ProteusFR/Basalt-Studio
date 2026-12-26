@@ -17,7 +17,151 @@ import {
   StartApi,
   ModelStatus,
 } from "./common";
-export function Settings({ s, run, prefs, setPrefs, notice }) {
+function ApiLaunch({ s, prefs, go, run }) {
+  const count = s.library.items.filter((m) =>
+    prefs.apiModels.includes(m.file),
+  ).length;
+  return running(s.engine) ? (
+    <p>
+      {s.engine.phase === "reconnecting"
+        ? "Reconnecting to Basalt…"
+        : "Starting the local API…"}
+    </p>
+  ) : (
+    <div className="row wrap apiLaunch">
+      <p className="grow">
+        {!s.ready
+          ? "Install Basalt to start the API."
+          : count
+            ? count + " selected. Models load on their first request."
+            : "Check API beside the models you want to serve."}
+      </p>
+      <Btn size="sm" onClick={() => go(s.ready ? "Models" : "Setup")}>
+        {s.ready ? "Choose models" : "Set up engine"}
+      </Btn>
+      {s.ready && count > 0 && (
+        <StartApi s={s} prefs={prefs} go={go} run={run} />
+      )}
+    </div>
+  );
+}
+
+function CopyApiKey({ run, notice, saved = false }) {
+  return (
+    <Btn
+      size="sm"
+      icon="copy"
+      onClick={async () => {
+        if (await run(saved ? "copyFixed" : "copyKey"))
+          notice("API key copied");
+      }}
+    >
+      Copy API key
+    </Btn>
+  );
+}
+
+function LanUrl({ lan, run, notice }) {
+  if (lan?.error) return <div className="warning">{lan.error}</div>;
+  if (!lan?.url) return null;
+  return (
+    <div className="row wrap keyActions">
+      <strong>Network API</strong>
+      <code>{lan.url}</code>
+      <div className="grow" />
+      <Btn
+        size="sm"
+        icon="copy"
+        onClick={async () => {
+          if (await run("copy", lan.url)) notice("LAN URL copied");
+        }}
+      >
+        Copy LAN URL
+      </Btn>
+    </div>
+  );
+}
+
+function Sharing({ s, prefs, setPrefs, run, notice, go }) {
+  const [picked, pick] = useState("");
+  const { choices } = s.lan;
+  const saved = prefs.lan;
+  const current = saved
+    ? choices.find(
+        (n) =>
+          n.address === saved.address &&
+          n.name === saved.name &&
+          n.netmask === saved.netmask,
+      )
+    : choices.find((n) => n.address === picked) || choices[0];
+  const share = async (lan) => {
+    if (await run("lan", lan)) setPrefs({ lan });
+  };
+  return (
+    <>
+      <div className="formrow">
+        <div>
+          <strong>Serve on Local Network</strong>
+          <p>
+            {!current
+              ? "Select an available private IPv4 adapter."
+              : prefs.auth === "none"
+                ? "When sharing is on, any device on this subnet can use the model without an API key."
+                : "Devices on this subnet use the same API key as this PC."}
+          </p>
+          <p>Use a trusted network. HTTP is unencrypted.</p>
+        </div>
+        <button
+          className="st-toggle"
+          type="button"
+          role="switch"
+          aria-label="Serve on Local Network"
+          aria-checked={!!saved}
+          disabled={!saved && !current}
+          onClick={() => share(saved ? null : current)}
+        />
+      </div>
+      {(choices.length > 0 || saved) && (
+        <label className="formrow">
+          <strong>Network adapter</strong>
+          <select
+            style={{ width: "auto", maxWidth: "60%" }}
+            aria-label="Network adapter"
+            value={current?.address || ""}
+            onChange={(e) => {
+              const ip = e.target.value;
+              pick(ip);
+              if (saved) share(choices.find((n) => n.address === ip));
+            }}
+          >
+            {!current && (
+              <option value="" disabled>
+                Unavailable
+              </option>
+            )}
+            {choices.map((n) => (
+              <option value={n.address} key={n.name + n.address}>
+                {n.name} · {n.address}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {saved && current && !s.engine.online && (
+        <>
+          {!running(s.engine) && (
+            <div className="keyActions">
+              <strong>API stopped</strong>
+            </div>
+          )}
+          <ApiLaunch {...{ s, prefs, go, run }} />
+        </>
+      )}
+      <LanUrl {...{ lan: s.lan, run, notice }} />
+    </>
+  );
+}
+export function Settings({ s, run, prefs, setPrefs, notice, go }) {
   const [replace, confirm] = useState(false);
   const [target, pick] = useState("");
   const [engineStatus, setEngineStatus] = useState("");
@@ -171,7 +315,8 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
             <div>
               <strong>API port</strong>
               <p>
-                Local connections only at 127.0.0.1. Copy the URL in Monitor.
+                Local and network connections use this port. Copy the URL in
+                Monitor.
               </p>
             </div>
             <input
@@ -190,10 +335,11 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
               <strong>API key</strong>
               <p>
                 {prefs.auth === "session"
-                  ? "A fresh key for each launch. Copy it in Monitor."
+                  ? "A fresh API key is created each time the API starts."
                   : prefs.auth === "fixed"
                     ? "Studio reuses a key protected by your Windows account."
-                    : "Requests from this PC can connect without a key."}
+                    : "Clients can connect without an API key."}
+                {running(s.engine) && " Stop the API to change this setting."}
               </p>
             </div>
             <select
@@ -213,22 +359,22 @@ export function Settings({ s, run, prefs, setPrefs, notice }) {
               controls. Only use this on a trusted PC.
             </div>
           )}
-          {prefs.auth === "fixed" && (
+          {(prefs.auth === "fixed" ||
+            (s.engine.online && prefs.auth === "session")) && (
             <div className="row keyActions">
-              <Btn
-                size="sm"
-                icon="copy"
-                onClick={async () => {
-                  if (await run("copyFixed")) notice("API key copied");
-                }}
-              >
-                Copy saved key
-              </Btn>
-              <Btn size="sm" disabled={disabled} onClick={() => confirm(true)}>
-                Replace key
-              </Btn>
+              <CopyApiKey run={run} notice={notice} saved={!s.engine.online} />
+              {prefs.auth === "fixed" && (
+                <Btn
+                  size="sm"
+                  disabled={disabled}
+                  onClick={() => confirm(true)}
+                >
+                  Replace key
+                </Btn>
+              )}
             </div>
           )}
+          {s.lan && <Sharing {...{ s, prefs, setPrefs, run, notice, go }} />}
           {replace && (
             <Dialog title="Replace API key?" close={() => confirm(false)}>
               <p>
@@ -427,9 +573,6 @@ export function Monitor({ s, run, samples, notice, prefs, go, streaming }) {
   const [unloading, setUnloading] = useState(null);
   const bench = s.benchmark;
   const shown = liveModel(s.engine);
-  const count = s.library.items.filter((m) =>
-    prefs.apiModels.includes(m.file),
-  ).length;
   const e = s.engine,
     d = s.device,
     times = samples.map((v) => v.time);
@@ -540,18 +683,9 @@ export function Monitor({ s, run, samples, notice, prefs, go, streaming }) {
                 >
                   Copy URL
                 </Btn>
-                {e.auth !== "none" && (
-                  <Btn
-                    size="sm"
-                    icon="shield"
-                    onClick={async () => {
-                      if (await run("copyKey")) notice("API key copied");
-                    }}
-                  >
-                    Copy API key
-                  </Btn>
-                )}
+                {e.auth !== "none" && <CopyApiKey run={run} notice={notice} />}
               </div>
+              <LanUrl {...{ lan: s.lan, run, notice }} />
               <div className="apiList">
                 <div className="row">
                   <strong className="grow">API model IDs</strong>
@@ -602,28 +736,8 @@ export function Monitor({ s, run, samples, notice, prefs, go, streaming }) {
                 ))}
               </div>
             </>
-          ) : running(e) ? (
-            <p>
-              {e.phase === "reconnecting"
-                ? "Reconnecting to Basalt…"
-                : "Starting the local API…"}
-            </p>
           ) : (
-            <div className="row wrap apiLaunch">
-              <p className="grow">
-                {!s.ready
-                  ? "Install Basalt to start the API."
-                  : count
-                    ? count + " selected. Models load on their first request."
-                    : "Check API beside the models you want to serve."}
-              </p>
-              <Btn size="sm" onClick={() => go(s.ready ? "Models" : "Setup")}>
-                {s.ready ? "Choose models" : "Set up engine"}
-              </Btn>
-              {s.ready && count > 0 && (
-                <StartApi s={s} prefs={prefs} go={go} run={run} />
-              )}
-            </div>
+            <ApiLaunch {...{ s, prefs, go, run }} />
           )}
         </div>
         <h3>System · Last 60 seconds</h3>

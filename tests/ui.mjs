@@ -27,6 +27,11 @@ try {
       ready: false,
       library: { dir: "C:\\Users\\Test\\Basalt Models", items: [] },
       engine: { phase: "idle" },
+      lan: {
+        choices: [
+          { name: "Wi-Fi", address: "192.168.1.50", netmask: "255.255.255.0" },
+        ],
+      },
       logs: [],
       device: { gpus: [], time: Date.now(), total: 2 ** 36, free: 2 ** 35 },
       free: 2 ** 39,
@@ -68,6 +73,13 @@ try {
             return { data: "0.12.0" };
           case "copy":
             window.copied = arg;
+            return { data: true };
+          case "lan":
+            state.lan.url =
+              arg &&
+              state.engine.online &&
+              "http://" + arg.address + ":8080/v1";
+            update();
             return { data: true };
           case "setup":
             state.device.gpus = [
@@ -317,8 +329,30 @@ try {
   assert.equal(await page.evaluate(() => window.copied), "Gemma-4-12B-it-F8");
   await click("Switch theme");
   await shot("monitor");
+  await click("Settings");
+  const share = page.getByRole("switch", { name: "Serve on Local Network" });
+  assert.equal(await share.isChecked(), false);
+  await share.click();
+  assert.equal(await button("Copy API key").count(), 0);
+  await click("Copy LAN URL");
+  assert.equal(
+    await page.evaluate(() => window.copied),
+    "http://192.168.1.50:8080/v1",
+  );
+  assert.equal(
+    await page.getByLabel("API key", { exact: true }).inputValue(),
+    "none",
+  );
+  await share.click();
+  await button("Copy LAN URL").waitFor({ state: "hidden" });
+  await click("Monitor");
   await click("Stop API");
   await click("Settings");
+  await share.click();
+  await page.getByText("API stopped", { exact: true }).waitFor();
+  await button("Choose models").waitFor();
+  assert.equal(await button("Copy LAN URL").count(), 0);
+  await share.click();
   await shot("settings");
   await click("Models");
   await shot("library");

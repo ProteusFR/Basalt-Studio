@@ -14,6 +14,7 @@ const {
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
+const { LanApi } = require("./lan.cjs");
 const { persistentKey } = require("./api.cjs");
 const { inspect, Engine } = require("./engine.cjs");
 const { download, space } = require("./download.cjs");
@@ -184,12 +185,18 @@ const snapshot = () => ({
   installedVersions: versions.filter((v) => installed(rootFor(v))),
   library,
   engine: engine.state,
+  lan: lan.status(),
   logs: engine.logs.slice(-50),
   free,
   job,
   error,
 });
-const update = () => send({ state: snapshot() });
+const publish = () => send({ state: snapshot() });
+const lan = new LanApi(publish);
+const update = () => {
+  lan.sync(engine);
+  publish();
+};
 function save(file, data) {
   fs.writeFileSync(file + ".new", JSON.stringify(data), { mode: 0o600 });
   fs.renameSync(file + ".new", file);
@@ -234,6 +241,7 @@ async function refresh() {
   if (busy) return;
   busy = true;
   try {
+    lan.refresh();
     device = await hardware();
     const dir = library.dir;
     const remaining = await space(dir).catch(() => null);
@@ -323,6 +331,11 @@ function chatPath(id) {
 }
 async function run(name, arg) {
   switch (name) {
+    case "lan":
+      lan.refresh();
+      lan.sync(engine, arg);
+      publish();
+      return true;
     case "startup":
       if (!windows) throw Error("Windows only.");
       app.setLoginItemSettings({ openAtLogin: arg === true });
@@ -575,6 +588,8 @@ async function run(name, arg) {
       for (const file of extras) inspect(file);
       const savedKey =
         arg.prefs.auth === "fixed" ? persistentKey(profile, safeStorage) : null;
+      lan.refresh();
+      lan.sync(engine, arg.prefs.lan ?? null);
       return engine.start(primary, arg.prefs, [], extras, savedKey);
     }
     case "refreshApi":
@@ -776,6 +791,7 @@ async function boot() {
     }
     quitting = true;
     clearInterval(monitor);
+    lan.stop();
     task?.abort();
     engine.stop();
   });
