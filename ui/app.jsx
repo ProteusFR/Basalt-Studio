@@ -376,7 +376,7 @@ function App() {
                     ? s.job.step
                     : !s.ready
                       ? "Set up engine"
-                      : phases[e.phase] + (s.lan?.active ? " · LAN" : "")}
+                      : phases[e.phase] + (s.lan?.url ? " · LAN" : "")}
                 </div>
               </div>
             )}

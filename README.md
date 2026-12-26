@@ -83,13 +83,13 @@ Copy the base URL and key in Monitor. Send the key as a bearer token in the Auth
 
     {"model":"Example","messages":[{"role":"user","content":"Hello"}],"reasoning_effort":"low","reasoning_budget_tokens":1024,"temperature":0.5}
 
-### Share inference on a trusted local network
+### Serve on Local Network
 
-Sharing is off by default. Choose your Wi-Fi or Ethernet adapter under **Settings → Serve on Local Network** and turn on the switch. If the API is stopped, select a model in **Models** and click **Start API**. When the status is **Live**, use **Copy LAN URL** and **Copy LAN key** in Settings or Monitor. On the other computer, enter that base URL, the LAN key and the exact model ID shown in Monitor.
+Under **Settings → Local server**, select a private network adapter and turn on **Serve on Local Network**. If the API is stopped, check **API** beside at least one model in **Models**, then click **Start API**. Models load on the first request.
 
-The LAN key is separate from local authentication. Turning sharing off disconnects LAN clients and revokes their key. Changing adapters also creates a new key. If the adapter address or subnet changes, turn sharing off and select the new address before enabling it again.
+Use **Copy LAN URL** for the base URL on the other computer. Copy the model ID from **Monitor**. Both addresses use the same **API key** setting. Choose **Copy API key** to use the active key. To allow access without a key, stop the API, select **No key required**, then restart the API. Any device on that subnet can now use the model.
 
-Only devices on the same private IPv4 subnet can connect. HTTP is unencrypted. Use a trusted private network and allow the app through Windows Firewall on that network only. Studio leaves firewall rules alone. See [LAN security](SECURITY.md#lan-sharing) for details.
+Sharing starts off. Switching it off disconnects remote clients without stopping local inference. Use only a trusted network. HTTP is unencrypted. See [Security and privacy](SECURITY.md#protect-your-pc).
 
 ## Local data and the server
 
