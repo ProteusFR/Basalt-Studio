@@ -1,5 +1,9 @@
 # Basalt Studio changelog
 
+## Unreleased
+
+- Fix the "Untrusted page" error at startup when the app is launched from a terminal whose path has a lowercase drive letter, such as `d:\`.
+
 ## 1.0.9
 
 - The portable ZIP now keeps downloaded models in a `Basalt Models` folder beside **Basalt Studio.exe**. A folder you chose, or a default folder that already holds models, stays in use. The installed app is unchanged.

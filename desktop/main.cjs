@@ -167,7 +167,7 @@ function setupTray(enabled, minimize) {
   }
   minimizeToTray = !!tray && !!minimize;
 }
-const { portable, newer, transcript } = require("./options.cjs");
+const { portable, newer, samePage, transcript } = require("./options.cjs");
 let benchmark = null;
 const snapshot = () => ({
   queue: queue.map((p) => p.file),
@@ -742,7 +742,7 @@ async function boot() {
   ipcMain.handle("studio", async (e, name, arg) => {
     if (
       e.sender !== win.webContents ||
-      e.senderFrame?.url !== pathToFileURL(entry).href
+      !samePage(e.senderFrame?.url, pathToFileURL(entry).href)
     )
       throw new Error("Untrusted page");
     try {

@@ -32,7 +32,12 @@ test("profiles and idle unload apply independently across lazy and direct starts
   }
   assert.throws(() => config("A", { ...prefs, idleMinutes: -1 }));
 });
-const { newer, transcript, portable } = require("../desktop/options.cjs");
+const {
+  newer,
+  samePage,
+  transcript,
+  portable,
+} = require("../desktop/options.cjs");
 test("compare published versions numerically", () => {
   assert.ok(newer("1.0.9", "v1.0.10"));
   assert.ok(!newer("1.0.9", "v1.0.9"));
@@ -236,4 +241,18 @@ test("the portable app keeps new models beside itself and leaves used folders al
   assert.equal(placeModels(saved(standard), home, blocked).dir, standard);
   fs.writeFileSync(path.join(moved, "Uninstall.exe"), "");
   assert.equal(portableRoot(path.join(moved, "Basalt Studio.exe")), null);
+});
+
+test("trusts its own page when started with a lowercase drive letter", () => {
+  const own = "file:///d:/Apps/Studio/resources/app.asar/index.html";
+  assert.ok(samePage(own.replace("d:", "D:"), own));
+  assert.ok(samePage(own, own));
+  for (const other of [
+    undefined,
+    own.replace("d:", "E:"),
+    own.replace("Apps", "apps"),
+    own + "?x",
+    "https://example.com/index.html",
+  ])
+    assert.equal(samePage(other, own), false);
 });

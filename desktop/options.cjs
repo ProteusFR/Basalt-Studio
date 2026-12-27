@@ -92,4 +92,10 @@ function transcript(chat) {
     "\n"
   );
 }
-module.exports = { portable, newer, transcript };
+// Chromium uppercases the drive letter in file URLs, while Node keeps the case
+// the app was started with. Everything after the drive must still match exactly.
+const drive = (url) =>
+  url?.replace(/^file:\/\/\/[a-z]:/i, (start) => start.toLowerCase());
+const samePage = (url, expected) => drive(url) === drive(expected);
+
+module.exports = { portable, newer, samePage, transcript };
